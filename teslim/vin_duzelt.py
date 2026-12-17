@@ -43,6 +43,14 @@ for a, b in _CIFTLER:
     BENZER.setdefault(b, set()).add(a)
 
 YIL_HARFLERI = set("ABCDEFGHJKLMNPRSTVWXY123456789")
+_YIL_SIRASI = "ABCDEFGHJKLMNPRSTVWXY123456789"     # 2010=A ... 2030=Y, 2031=1 ... (30 yıllık döngü)
+
+
+def makul_yil_harfleri(bugun=None) -> set:
+    """Teslim edilen yeni bir araç için akla yatkın model yılı kodları: 4 yıl önce ile gelecek yıl arası."""
+    import datetime
+    yil = (bugun or datetime.date.today()).year
+    return {_YIL_SIRASI[(y - 2010) % 30] for y in range(yil - 4, yil + 2)}
 
 
 @dataclass
@@ -145,6 +153,15 @@ def _sablona_oturt(s: str) -> tuple[str, float, list, float]:
     else:
         for i in range(11, 17):           # seri numarası: son 6 hane çoğu üreticide rakam
             rakam(i)
+    # Model yılı (10. hane): teslim edilen yeni araç son birkaç yılın modelidir. "1" (2001), "7" (2007) gibi
+    # akla yatkın olmayan bir okuma, benzer görünen tek bir makul yıla (ör. T = 2026) çevrilir.
+    makul = makul_yil_harfleri()
+    if c[9] not in makul and c[9] != "?":
+        aday = [b for b in BENZER.get(c[9], ()) | set(RAKAM_HARF.get(c[9], "")) if b in makul]
+        if len(aday) == 1:
+            duz.append(f"10. hane {c[9]}→{aday[0]} (model yılı)")
+            c[9] = aday[0]
+            maliyet += 1
     # VIN'de olamayan harfler
     for i, ch in enumerate(c):
         if ch not in GECERLI and ch != "?":
