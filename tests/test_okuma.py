@@ -104,3 +104,36 @@ Araç Plakası: 06 ABC 778"""
     s = metinden_oku(metin)
     assert s.irsaliye.vinler == ["WVGZZZCSZTY000451", "WVGZZZCSZTY000452", "WVGZZZCSZTY000453"]
     assert s.irsaliye.no == "DO-2026/005102" and s.irsaliye.plaka == "06 ABC 778"
+
+
+# ---------------------------------------------------------------- motor katmanı
+def test_satirlara_grupla_sirasi():
+    from teslim.ocr_motorlari import satirlara_grupla
+    kutular = [(100, 120, 300, "WVGZZZCSZTY000451"), (10, 30, 50, "SEVK"), (102, 121, 20, "1"),
+               (12, 29, 200, "İRSALİYESİ")]
+    assert satirlara_grupla(kutular) == ["SEVK İRSALİYESİ", "1 WVGZZZCSZTY000451"]
+
+
+def test_yerel_yapay_zeka_cikisi_ayni_hatta_gider(monkeypatch):
+    """Yerel görsel model (Ollama) metni döndürünce şasi düzeltme + başlık ayıklama aynen çalışır."""
+    from PIL import Image
+    from teslim import ocr_motorlari, okuma_motoru
+    yazi = ("SEVK İRSALİYESİ\nİrsaliye No: DO2026000512\nPlaka: 06 ABC 123\n"
+            "1 VW Taigo WVGZZZCSZTY0OO451\n2 VW Taigo WVGZZZCSZTY000452")
+    monkeypatch.setattr(ocr_motorlari, "vlm_modeli", lambda: "qwen2.5vl:7b")
+    monkeypatch.setattr(ocr_motorlari, "_ollama_istek", lambda yol, veri=None, zaman_asimi=2: {"response": yazi})
+    s = okuma_motoru.oku(Image.new("RGB", (800, 600), "white"), motor="yapay_zeka")
+    assert s.motor == "yapay_zeka"
+    assert s.irsaliye.vinler == ["WVGZZZCSZTY000451", "WVGZZZCSZTY000452"]
+    assert s.irsaliye.plaka.replace(" ", "") == "06ABC123"
+
+
+def test_motor_bozuksa_siradakine_gecer(monkeypatch):
+    from PIL import Image
+    from teslim import ocr_motorlari
+    monkeypatch.setattr(ocr_motorlari, "kurulu_motorlar", lambda: ("yapay_zeka", "ppocr3"))
+    def bozuk(_):
+        raise ConnectionError("ollama kapandı")
+    monkeypatch.setattr(ocr_motorlari, "vlm_satirlar", bozuk)
+    monkeypatch.setattr(ocr_motorlari, "ppocr3_satirlar", lambda img: ["deneme"])
+    assert ocr_motorlari.satirlar(Image.new("RGB", (10, 10))) == (["deneme"], "ppocr3")

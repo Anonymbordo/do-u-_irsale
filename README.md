@@ -39,7 +39,14 @@
 
 **Okuma motoru tamamen yerel çalışır, internet ya da API gerekmez** (`teslim/okuma_motoru.py`):
 1. **Belge düzeltme:** Telefon fotoğrafında kâğıdın köşeleri bulunur, perspektif ve kontrast düzeltilir. A4/A5 oranı kontrol edilir; tablo çerçevesi kâğıt sanılmaz.
-2. **OCR:** RapidOCR (PaddleOCR modellerinin ONNX sürümü) kullanılır. CPU'da birkaç saniye sürer, PyTorch gerekmez, modeller pakette gelir.
+2. **OCR — üç kademeli motor** (`teslim/ocr_motorlari.py`). Bilgisayarda kurulu olan en iyisi otomatik seçilir, uygulamadan da değiştirilebilir. Hepsi yerel çalışır:
+   - **Yerel yapay zeka (görsel dil modeli):** [Ollama](https://ollama.com) üzerinden Qwen2.5-VL. El yazısında en güçlüsü. Kurulum: `ollama pull qwen2.5vl:7b` (ekran kartı yoksa `qwen2.5vl:3b`). Model `localhost:11434`'te çalışır, görüntü bilgisayardan çıkmaz.
+   - **PP-OCRv6 (medium, Türkçe dahil çok dilli):** `pip install rapidocr onnxruntime`. Modeller ilk çalıştırmada bir kez iner, sonra internetsiz çalışır.
+   - **PP-OCRv3 (hafif yedek):** modeller pakette gelir.
+
+   Hangi motor gelirse gelsin, çıkan satırlar aynı şasi düzeltme ve başlık ayıklama katmanından geçer. Motor çökerse bir sonrakine geçilir.
+
+   **Karşılaştırma:** `python olcum.py` örnek irsaliyelerde, `python olcum.py klasor_adi` kendi fotoğraflarında her motorun doğruluğunu ve hızını ölçer.
 3. **VIN yapısıyla düzeltme** (`teslim/vin_duzelt.py`):
    - Bilinen üretici kodu şartı: gürültü elenir.
    - VW Grubu şablonu: `WMI + ZZZ + model + Z + yıl + fabrika + 6 haneli seri`. Skoda ZZZ kullanmaz.
@@ -108,7 +115,9 @@ teslim/kroki.py            Üstten araç hasar krokisi
 teslim/servis.py           Servis ölçümleri -> sağlık raporu + sürüş tavsiyeleri
 teslim/arac3d/             3D araç bileşeni (Streamlit + three.js, GLB model)
 teslim/arac_veri/          VW Taigo referans verisi (JSON)
-teslim/okuma_motoru.py     Yerel irsaliye okuma (belge düzeltme + RapidOCR + VIN düzeltme)
+teslim/okuma_motoru.py     Yerel irsaliye okuma (belge düzeltme + OCR + VIN düzeltme)
+teslim/ocr_motorlari.py    OCR motorları: yerel görsel model (Ollama), PP-OCRv6, PP-OCRv3
+olcum.py                   Motor karşılaştırma ölçümü
 teslim/vin_duzelt.py       VIN yapısıyla OCR hatası düzeltme + sevkiyat konsensüsü
 teslim/db.py               SQLite stok + hasar kaydı
 teslim/tutanak.py          PDF tutanak

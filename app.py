@@ -350,8 +350,8 @@ if bolum == "Araç kabul":
             if d:
                 dosya_veri, dosya_tur = d.getvalue(), d.name.rsplit(".", 1)[-1].lower()
         elif secim == FOTO_SECENEGI:
-            st.caption("📸 Uygulamanın kendi okuyucusu matbu belgede iyidir; el yazısı için telefonun metin tanıması "
-                       "daha iyidir. Araç tablosu ekranı doldursun, net ve gölgesiz olsun.")
+            st.caption("📸 Araç tablosu ekranı doldursun, net ve gölgesiz olsun. Tablo uzunsa üst ve alt yarısını "
+                       "ayrı çekip birlikte yükle.")
             dosyalar = st.file_uploader("İrsaliye fotoğrafları", type=["jpg", "jpeg", "png", "webp", "heic"],
                                         accept_multiple_files=True, key="irs_dosyalar",
                                         help="Telefonda dokununca 'Fotoğraf Çek' seçeneği çıkar.")
@@ -361,6 +361,14 @@ if bolum == "Araç kabul":
                 for r in resimler:
                     st.image(r, width="stretch")
 
+        from teslim import ocr_motorlari
+        motorlar = ocr_motorlari.kurulu_motorlar() if resimler else ()
+        motor = None
+        if len(motorlar) > 1:
+            motor = st.radio("Okuma motoru", motorlar, format_func=lambda m: ocr_motorlari.MOTOR_ADLARI[m]
+                             + (" · en iyi" if m == motorlar[0] else ""), horizontal=True)
+        elif resimler and motorlar:
+            st.caption(f"Okuma motoru: {ocr_motorlari.MOTOR_ADLARI[motorlar[0]]}")
         hazir = bool(resimler or dosya_veri)
         if hazir and st.button("İrsaliyeyi oku", type="primary", width="stretch"):
             st.session_state.pop("okuma_uyarilari", None)
@@ -376,12 +384,15 @@ if bolum == "Araç kabul":
                                         "ya da e-İrsaliye XML'ini kullan.")
                 elif okuma_motoru.mevcut_mu():
                     with st.spinner(f"{len(resimler)} fotoğraf okunuyor… (bu cihazda, internetsiz)"):
-                        sonuc = okuma_motoru.oku_coklu(resimler)
+                        sonuc = okuma_motoru.oku_coklu(resimler, motor)
                     irs = sonuc.irsaliye
                     uyarilar += sonuc.uyarilar
                     st.session_state["vin_guven"] = {v: (o.guven, o.duzeltmeler) for v, o in sonuc.vinler.items()}
                     if sonuc.belge_duzeltildi:
                         uyarilar.insert(0, "Fotoğraftaki kâğıt bulundu ve düzeltildi.")
+                    if sonuc.motor:
+                        uyarilar.insert(0, f"Okuyan: {ocr_motorlari.MOTOR_ADLARI[sonuc.motor]} "
+                                           f"· {len(irs.kalemler)} araç bulundu.")
                 else:
                     irs = parse("")
                     uyarilar.append("Okuma motoru kurulu değil (pip install rapidocr-onnxruntime). "
@@ -399,7 +410,7 @@ if bolum == "Araç kabul":
 
         for u in st.session_state.get("okuma_uyarilari", []):
             (st.success if u.startswith(("e-İrsaliye dosyasından", "Telefonun okuduğu")) else
-             st.info if u.startswith("Fotoğraftaki") else st.warning)(u)
+             st.info if u.startswith(("Fotoğraftaki", "Okuyan:")) else st.warning)(u)
 
         # ---- Hızlı giriş: sadece son haneler (aynı tırdaki şasilerin başı ortaktır) ----
         if "irs_metin" in st.session_state:

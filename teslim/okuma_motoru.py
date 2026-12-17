@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -27,20 +26,12 @@ class OkumaSonucu:
     vinler: dict = field(default_factory=dict)     # vin -> VinOkuma
     uyarilar: list = field(default_factory=list)
     belge_duzeltildi: bool = False
+    motor: str | None = None
 
 
 def mevcut_mu() -> bool:
-    try:
-        import rapidocr_onnxruntime  # noqa: F401
-    except ImportError:
-        return False
-    return True
-
-
-@lru_cache(maxsize=1)
-def _ocr():
-    from rapidocr_onnxruntime import RapidOCR
-    return RapidOCR()
+    from .ocr_motorlari import kurulu_motorlar
+    return bool(kurulu_motorlar())
 
 
 # ------------------------------------------------------------------ 1) belge düzeltme
@@ -84,28 +75,7 @@ def _kontrast(rgb: np.ndarray) -> Image.Image:
     return Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
 
 
-# ------------------------------------------------------------------ 2-3) OCR ve satırlar
-def _satirlar(img: Image.Image) -> list[str]:
-    rgb = np.array(img.convert("RGB"))
-    if max(rgb.shape[:2]) > 2200:
-        k = 2200 / max(rgb.shape[:2])
-        rgb = np.array(img.convert("RGB").resize((int(rgb.shape[1] * k), int(rgb.shape[0] * k))))
-    sonuc, _ = _ocr()(rgb)
-    kutular = []
-    for kutu, metin, _guven in sonuc or []:
-        ys = [p[1] for p in kutu]
-        kutular.append((min(ys), max(ys), min(p[0] for p in kutu), metin))
-    kutular.sort(key=lambda k: ((k[0] + k[1]) / 2, k[2]))
-    satirlar: list[list] = []
-    for ust, alt, x, metin in kutular:
-        orta, yuk = (ust + alt) / 2, max(alt - ust, 1)
-        if satirlar and abs(satirlar[-1][0] - orta) < yuk * 0.5:
-            satirlar[-1][1].append((x, metin))
-        else:
-            satirlar.append([orta, [(x, metin)]])
-    return [" ".join(m for _, m in sorted(p)) for _, p in satirlar]
-
-
+# ------------------------------------------------------------------ 2-3) OCR (motor katmanı: ocr_motorlari)
 def _vin_adaylari(satir: str) -> list[str]:
     """Satırdaki şasi benzeri parçalar. İki yöntem birlikte:
     1) boşlukla bölünmüş 15-19 karakterlik parçalar,
@@ -207,11 +177,13 @@ def _aciklama(satir: str, parca: str) -> str:
     return _temizle(" ".join(kalan))
 
 
-def oku(img: Image.Image) -> OkumaSonucu:
-    """Fotoğraftan: belge düzeltme + yerel OCR + şasi düzeltme."""
+def oku(img: Image.Image, motor: str | None = None) -> OkumaSonucu:
+    """Fotoğraftan: belge düzeltme + OCR motoru (kurulu en iyisi ya da seçilen) + şasi düzeltme."""
+    from . import ocr_motorlari
     duz, duzeltildi = belge_duzelt(img)
-    sonuc = satirlardan_oku(_satirlar(duz))
-    sonuc.belge_duzeltildi = duzeltildi
+    satirlar, kullanilan = ocr_motorlari.satirlar(duz, motor)
+    sonuc = satirlardan_oku(satirlar)
+    sonuc.belge_duzeltildi, sonuc.motor = duzeltildi, kullanilan
     return sonuc
 
 
@@ -278,9 +250,9 @@ YAKIN_CEK = ("Şasi numarası bulunamadı; fotoğrafta çok küçük ya da bulan
              "birlikte yükleyebilirsin.")
 
 
-def oku_coklu(resimler: list) -> OkumaSonucu:
+def oku_coklu(resimler: list, motor: str | None = None) -> OkumaSonucu:
     """Aynı irsaliyenin birden fazla fotoğrafı (ör. tablonun üst ve alt yarısı): sonuçları birleştir."""
-    sonuclar = [oku(r) for r in resimler]
+    sonuclar = [oku(r, motor) for r in resimler]
     if len(sonuclar) == 1:
         return sonuclar[0]
     okumalar, aciklama = {}, {}
@@ -309,4 +281,4 @@ def oku_coklu(resimler: list) -> OkumaSonucu:
     if not kalemler:
         uyarilar.append(YAKIN_CEK)
     return OkumaSonucu(irs, metin, {o.vin: o for o in liste}, list(dict.fromkeys(uyarilar)),
-                       any(s.belge_duzeltildi for s in sonuclar))
+                       any(s.belge_duzeltildi for s in sonuclar), sonuclar[0].motor)

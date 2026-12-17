@@ -1,8 +1,11 @@
-# Telefonda demo / Streamlit Community Cloud için yeterli kurulum (internet / API gerekmez)
+# Bilgisayarda / telefonda çalıştırmak için (bulut ya da ücretli API yok)
 streamlit>=1.40
 pillow>=10
 reportlab>=4
 numpy
-rapidocr-onnxruntime     # yerel OCR (PaddleOCR modelleri, ONNX; PyTorch gerektirmez, modeller pakette)
+rapidocr                 # PP-OCRv6 (Türkçe dahil çok dilli); modeller ilk çalıştırmada bir kez iner
+onnxruntime
+rapidocr-onnxruntime     # PP-OCRv3 hafif yedek motor (modeller pakette)
+opencv-python-headless
 pillow-heif              # iPhone HEIC fotoğrafları
 pypdf                    # e-İrsaliye PDF metni
