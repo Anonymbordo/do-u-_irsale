@@ -1,0 +1,7 @@
+data/
+demo_data/cikti/
+models/*.pt
+runs/
+datasets/
+__pycache__/
+.pytest_cache/

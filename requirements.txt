@@ -1,0 +1,10 @@
+streamlit>=1.40
+pillow>=10
+reportlab>=4
+numpy
+# OCR (irsaliye + şasi etiketi). İlk çalıştırmada model indirir (~100 MB)
+easyocr
+# Hasar tespiti eğitimi / çıkarımı
+ultralytics
+# Test
+pytest
