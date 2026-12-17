@@ -1,0 +1,44 @@
+from dataclasses import asdict
+
+from teslim.db import Depo
+from teslim.servis import ServisKaydi, degerlendir, ornek_kayit
+
+
+def test_ornek_rapor():
+    r = degerlendir(ornek_kayit())
+    adlar = {b.ad: b for b in r.bilesenler}
+    assert adlar["Ön balatalar"].asinma_orani > 1.3          # sert fren profili
+    assert adlar["Sağ ön lastik"].durum == "izle"             # 3.6 mm + düzensiz aşınma
+    basliklar = [t.baslik for t in r.tavsiyeler]
+    assert "Fren kullanımı" in basliklar
+    assert "Rot-balans ve hava basıncı" in basliklar
+    assert "DSG şanzıman kullanımı" in basliklar
+    assert "Arıza kodu P0562" in basliklar
+    assert r.tavsiyeler[0].oncelik == 1
+    assert 0 <= r.puan < 100
+
+
+def test_saglam_arac():
+    k = ServisKaydi(vin="X", km=15000, sanziman="Manuel", son_yag_degisim_km=14000, balata_on_mm=10.0,
+                    balata_arka_mm=9.2, lastik_mm={p: 6.5 for p in ("sol ön", "sağ ön", "sol arka", "sağ arka")},
+                    aku_soh=95, fren_hidrolik_nem=1.0, sehir_ici_orani=0.3)
+    r = degerlendir(k)
+    assert all(b.durum == "iyi" for b in r.bilesenler)
+    assert "genel olarak iyi" in r.ozet
+    assert not any(t.oncelik == 1 for t in r.tavsiyeler)
+
+
+def test_kritik_balata_ve_yasal_lastik():
+    k = ServisKaydi(vin="X", km=40000, son_yag_degisim_km=24000, balata_on_mm=2.6,
+                    lastik_mm={"sol ön": 1.8})
+    r = degerlendir(k)
+    d = {b.ad: b.durum for b in r.bilesenler}
+    assert d["Ön balatalar"] == "kritik" and d["Sol ön lastik"] == "kritik" and d["Motor yağı"] == "kritik"
+
+
+def test_servis_db(tmp_path):
+    db = Depo(tmp_path / "s.db")
+    k = ornek_kayit()
+    db.servis_kaydet(asdict(k), degerlendir(k).puan)
+    g = db.servis_gecmisi(k.vin)
+    assert len(g) == 1 and g[0]["veri"]["lastik_mm"]["sağ ön"] == 3.6

@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #sahne { position: relative; width: 100%; border-radius: 14px; overflow: hidden;
+           background: radial-gradient(ellipse at 50% 35%, #f4f6f9 0%, #dfe4ea 70%, #cfd5dd 100%); }
+  canvas { display: block; touch-action: none; }
+  .etiket { pointer-events: none; transform: translateY(-18px); }
+  .etiket .rozet { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; color: #fff; font-weight: 700;
+                   font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 4px;
+                   box-shadow: 0 2px 6px rgba(0,0,0,.35); border: 2px solid #fff; white-space: nowrap; }
+  .etiket .metin { font-weight: 600; font-size: 11px; }
+  #ust { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; justify-content: space-between;
+         align-items: flex-start; pointer-events: none; font-size: 12px; color: #33415c; }
+  #ipucu { background: rgba(255,255,255,.85); padding: 4px 9px; border-radius: 8px; }
+  #durum { background: rgba(11,37,69,.88); color: #fff; padding: 4px 9px; border-radius: 8px; display: none; }
+  #alt { position: absolute; bottom: 6px; right: 10px; font-size: 9px; color: #6b7686; }
+  #yukleniyor { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                color: #33415c; font-size: 14px; }
+  #butonlar { position: absolute; bottom: 8px; left: 10px; display: flex; gap: 6px; }
+  #butonlar button { border: 0; background: rgba(255,255,255,.9); border-radius: 8px; padding: 5px 9px; font-size: 12px;
+                     color: #0b2545; box-shadow: 0 1px 3px rgba(0,0,0,.2); cursor: pointer; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/": "./vendor/addons/"
+} }
+</script>
+</head>
+<body>
+<div id="sahne">
+  <div id="yukleniyor">3D model yükleniyor…</div>
+  <div id="ust"><span id="ipucu"></span><span id="durum"></span></div>
+  <div id="butonlar">
+    <button data-v="sol">Sol</button><button data-v="on">Ön</button><button data-v="sag">Sağ</button>
+    <button data-v="arka">Arka</button><button data-v="ust">Üst</button>
+  </div>
+  <div id="alt">Model: "2022 Volkswagen Taigo R" – BloxBloger (CC BY-NC 4.0)</div>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+// ---------- Streamlit bileşen protokolü (build gerektirmeyen sürüm) ----------
+const gonder = (type, data = {}) => window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
+const degerGonder = (value) => gonder("streamlit:setComponentValue", { value, dataType: "json" });
+let args = { isaretler: [], mod: "hasar", tiklanabilir: false, govde_rengi: null, yukseklik: 440 };
+
+// ---------- Araç koordinatları ----------
+// Model: Y yukarı, araç önü +Z, aracın solu +X (sağ el kuralı). Birim ≈ 1 dm.
+// u: önden arkaya 0..1, s: sol(+1)..sağ(-1), h: yerden tavana 0..1
+const ARAC = { onZ: -1.52, arkaZ: -44.15, yariGen: 9.7, yerY: 0.13, tavanY: 15.28,
+               onAksZ: -10.48, arkaAksZ: -35.88, izX: 7.07, tekerMerkezY: 3.35, tekerR: 3.3 };
+const L = ARAC.onZ - ARAC.arkaZ, H = ARAC.tavanY - ARAC.yerY;
+const uZ = u => ARAC.onZ - u * L, zU = z => (ARAC.onZ - z) / L;
+const hY = h => ARAC.yerY + h * H, yH = y => (y - ARAC.yerY) / H;
+
+// Panel -> çapa noktası (u, s, h) ve bakış yönü (dışarıdan yüzeye ışın atılır)
+const CAPA = {
+  "ön tampon": [0.02, 0, 0.28, "on"], "kaput": [0.14, 0, 0.62, "ust"], "ön cam": [0.33, 0, 0.82, "ust"],
+  "tavan": [0.55, 0, 0.99, "ust"], "arka cam": [0.80, 0, 0.86, "ust"], "bagaj kapağı": [0.93, 0, 0.66, "arka"],
+  "arka tampon": [0.985, 0, 0.32, "arka"],
+  "sol far": [0.03, 0.62, 0.51, "on"], "sağ far": [0.03, -0.62, 0.51, "on"],
+  "sol stop": [0.97, 0.66, 0.64, "arka"], "sağ stop": [0.97, -0.66, 0.64, "arka"],
+  "sol ön çamurluk": [0.13, 1, 0.52, "yan"], "sol ön kapı": [0.43, 1, 0.42, "yan"],
+  "sol arka kapı": [0.63, 1, 0.42, "yan"], "sol arka çamurluk": [0.86, 1, 0.52, "yan"],
+  "sol marşpiyel": [0.52, 1, 0.13, "yan"], "sol ayna": [0.32, 1.15, 0.62, "yan"],
+  "sağ ön çamurluk": [0.13, -1, 0.52, "yan"], "sağ ön kapı": [0.43, -1, 0.42, "yan"],
+  "sağ arka kapı": [0.63, -1, 0.42, "yan"], "sağ arka çamurluk": [0.86, -1, 0.52, "yan"],
+  "sağ marşpiyel": [0.52, -1, 0.13, "yan"], "sağ ayna": [0.32, -1.15, 0.62, "yan"],
+  "sol ön jant/lastik": [zU(ARAC.onAksZ), 1, yH(ARAC.tekerMerkezY), "yan"],
+  "sol arka jant/lastik": [zU(ARAC.arkaAksZ), 1, yH(ARAC.tekerMerkezY), "yan"],
+  "sağ ön jant/lastik": [zU(ARAC.onAksZ), -1, yH(ARAC.tekerMerkezY), "yan"],
+  "sağ arka jant/lastik": [zU(ARAC.arkaAksZ), -1, yH(ARAC.tekerMerkezY), "yan"],
+  // servis çapaları
+  "motor bölmesi": [0.16, 0.05, 0.60, "ust"], "akü": [0.07, -0.6, 0.60, "ust"],
+  "silecekler": [0.30, 0.35, 0.70, "ust"], "fren hidroliği": [0.22, 0.65, 0.60, "ust"], "egzoz": [0.99, 0.45, 0.10, "arka"],
+  "iç mekan": [0.50, 0, 0.75, "ic"],
+};
+
+function panelBul(p, n) {
+  const u = zU(p.z), s = p.x / ARAC.yariGen, h = yH(p.y);
+  const taraf = s >= 0 ? "sol" : "sağ";
+  // tekerlek
+  for (const [ad, z] of [["ön", ARAC.onAksZ], ["arka", ARAC.arkaAksZ]]) {
+    const d = Math.hypot(p.z - z, p.y - ARAC.tekerMerkezY);
+    if (d < ARAC.tekerR * 1.12 && Math.abs(p.x) > ARAC.izX - 2.2) return `${taraf} ${ad} jant/lastik`;
+  }
+  if (n.y > 0.6 && h > 0.55) {               // üst yüzeyler
+    if (u < 0.27) return "kaput";
+    if (u < 0.40) return "ön cam";
+    if (u < 0.70) return "tavan";
+    if (u < 0.87) return "arka cam";
+    return "bagaj kapağı";
+  }
+  if (u < 0.07 || (n.z > 0.65 && u < 0.2)) { // ön yüz
+    if (h < 0.44) return "ön tampon";
+    if (Math.abs(s) > 0.5 && h < 0.6) return `${taraf} far`;
+    return "kaput";
+  }
+  if (u > 0.93 || (n.z < -0.65 && u > 0.8)) { // arka yüz
+    if (h < 0.44) return "arka tampon";
+    if (Math.abs(s) > 0.5 && h < 0.74) return `${taraf} stop`;
+    if (h > 0.78) return "arka cam";
+    return "bagaj kapağı";
+  }
+  // yanlar
+  if (Math.abs(s) > 0.95 && h > 0.55 && u > 0.26 && u < 0.38) return `${taraf} ayna`;
+  if (h < 0.2 && u > 0.28 && u < 0.74) return `${taraf} marşpiyel`;
+  if (u < 0.32) return `${taraf} ön çamurluk`;
+  if (u < 0.54) return `${taraf} ön kapı`;
+  if (u < 0.73) return `${taraf} arka kapı`;
+  return `${taraf} arka çamurluk`;
+}
+
+// ---------- Sahne ----------
+const kap = document.getElementById("sahne");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+kap.appendChild(renderer.domElement);
+const etiketR = new CSS2DRenderer();
+etiketR.domElement.style.position = "absolute"; etiketR.domElement.style.top = "0";
+etiketR.domElement.style.pointerEvents = "none";
+kap.appendChild(etiketR.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(35, 1, 0.5, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.minDistance = 25; controls.maxDistance = 140;
+controls.maxPolarAngle = Math.PI * 0.49;
+const merkez = new THREE.Vector3(0, 6.5, (ARAC.onZ + ARAC.arkaZ) / 2);
+controls.target.copy(merkez);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.6));
+const gunes = new THREE.DirectionalLight(0xffffff, 1.4); gunes.position.set(30, 60, 20); scene.add(gunes);
+// zemin gölgesi
+const golge = new THREE.Mesh(new THREE.CircleGeometry(1, 48),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18 }));
+golge.rotation.x = -Math.PI / 2; golge.scale.set(12, 25, 1); golge.position.set(0, 0.05, merkez.z); scene.add(golge);
+
+const GORUNUM = {
+  sol: [55, 12, merkez.z], sag: [-55, 12, merkez.z], on: [8, 14, ARAC.onZ + 48],
+  arka: [-8, 14, ARAC.arkaZ - 48], ust: [0.1, 75, merkez.z + 0.1], capraz: [42, 22, ARAC.onZ + 30],
+};
+function gorunum(ad) { const g = GORUNUM[ad] || GORUNUM.capraz; camera.position.set(...g); controls.update(); }
+gorunum("capraz");
+document.querySelectorAll("#butonlar button").forEach(b => b.onclick = () => gorunum(b.dataset.v));
+
+let model = null, govdeMats = [];
+const raycaster = new THREE.Raycaster();
+const isaretGrubu = new THREE.Group(); scene.add(isaretGrubu);
+
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load("taigo.glb", (gltf) => {
+  model = gltf.scene;
+  model.traverse(o => {
+    if (o.isMesh) {
+      const ad = (o.material && o.material.name) || "";
+      if (ad === "body2") { o.material = o.material.clone(); govdeMats.push(o.material); }
+    }
+  });
+  scene.add(model);
+  document.getElementById("yukleniyor").style.display = "none";
+  uygula();
+}, undefined, (e) => { document.getElementById("yukleniyor").textContent = "Model yüklenemedi: " + e.message; });
+
+// ---------- İşaretler ----------
+function yuzeyNoktasi(panel) {
+  const c = CAPA[panel]; if (!c || !model) return null;
+  const [u, s, h, yon] = c;
+  const hedef = new THREE.Vector3(s * ARAC.yariGen * 0.8, hY(h), uZ(u));
+  let baslangic;
+  const kx = 0.8;
+  if (yon === "ust") baslangic = new THREE.Vector3(hedef.x, ARAC.tavanY + 20, hedef.z);
+  else if (yon === "on") baslangic = new THREE.Vector3(s * ARAC.yariGen * kx, hedef.y, ARAC.onZ + 20);
+  else if (yon === "arka") baslangic = new THREE.Vector3(s * ARAC.yariGen * kx, hedef.y, ARAC.arkaZ - 20);
+  else if (yon === "ic") return new THREE.Vector3(0, hY(h), uZ(u));
+  else baslangic = new THREE.Vector3(Math.sign(s || 1) * (ARAC.yariGen + 20), hedef.y, hedef.z);
+  if (yon === "yan") hedef.set(0, hedef.y, hedef.z);
+  const dir = hedef.clone().sub(baslangic).normalize();
+  raycaster.set(baslangic, dir);
+  const hit = raycaster.intersectObject(model, true)[0];
+  return hit ? hit.point.clone().add(dir.multiplyScalar(-0.15)) : hedef;
+}
+
+function isaretEkle(nokta, renk, metin, buyuk = false) {
+  const kure = new THREE.Mesh(new THREE.SphereGeometry(buyuk ? 0.9 : 0.6, 20, 16),
+    new THREE.MeshBasicMaterial({ color: renk, transparent: true, opacity: 0.9, depthTest: false }));
+  kure.renderOrder = 10; kure.position.copy(nokta); isaretGrubu.add(kure);
+  const halka = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.6, 32),
+    new THREE.MeshBasicMaterial({ color: renk, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthTest: false }));
+  halka.position.copy(nokta); halka.userData.nabiz = Math.random() * 6; isaretGrubu.add(halka);
+  const div = document.createElement("div"); div.className = "etiket";
+  div.innerHTML = `<div class="rozet" style="background:${renk}">${metin}</div>`;
+  const lbl = new CSS2DObject(div); lbl.position.copy(nokta); isaretGrubu.add(lbl);
+}
+
+function temizle() {
+  while (isaretGrubu.children.length) {
+    const o = isaretGrubu.children.pop();
+    if (o.element) o.element.remove();
+    if (o.geometry) o.geometry.dispose();
+  }
+}
+
+function uygula() {
+  const yk = args.yukseklik || 440;
+  kap.style.height = yk + "px";
+  const w = kap.clientWidth || 600;
+  renderer.setSize(w, yk); etiketR.setSize(w, yk);
+  camera.aspect = w / yk; camera.updateProjectionMatrix();
+  gonder("streamlit:setFrameHeight", { height: yk });
+  document.getElementById("ipucu").textContent = args.tiklanabilir
+    ? "Hasarın yerine dokun → panel seçilir" : (args.mod === "servis" ? "Parçalar durumuna göre renklendirildi" : "Döndür: sürükle · Yakınlaş: iki parmak");
+  if (!model) return;
+  if (args.govde_rengi) govdeMats.forEach(m => { m.color.set(args.govde_rengi); });
+  temizle();
+  for (const i of args.isaretler || []) {
+    const p = yuzeyNoktasi(i.panel);
+    if (p) isaretEkle(p, i.renk || "#d62839", i.etiket ?? i.no ?? "!", args.mod === "servis");
+  }
+  if (args.secili) {
+    const p = new THREE.Vector3(...args.secili);
+    isaretEkle(p, "#0b2545", "✚");
+  }
+}
+
+// ---------- Tıkla-işaretle ----------
+let basla = null;
+renderer.domElement.addEventListener("pointerdown", e => { basla = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!args.tiklanabilir || !model || !basla) return;
+  if (Math.hypot(e.clientX - basla[0], e.clientY - basla[1]) > 6) return; // sürükleme, tıklama değil
+  const r = renderer.domElement.getBoundingClientRect();
+  const fare = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(fare, camera);
+  const hit = raycaster.intersectObject(model, true)[0];
+  if (!hit) return;
+  const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+  const panel = panelBul(hit.point, n);
+  const durum = document.getElementById("durum");
+  durum.textContent = "Seçilen: " + panel; durum.style.display = "inline";
+  args.secili = hit.point.toArray(); uygula();
+  degerGonder({ panel, nokta: hit.point.toArray().map(v => +v.toFixed(2)),
+                u: +zU(hit.point.z).toFixed(3), t: Date.now() });
+});
+
+// ---------- Döngü ----------
+const saat = new THREE.Clock();
+(function dongu() {
+  requestAnimationFrame(dongu);
+  const t = saat.getElapsedTime();
+  isaretGrubu.children.forEach(o => {
+    if (o.userData.nabiz !== undefined) {
+      const k = 1 + 0.35 * Math.sin(t * 3 + o.userData.nabiz);
+      o.scale.setScalar(k); o.lookAt(camera.position); o.material.opacity = 0.45 - 0.25 * (k - 0.65);
+    }
+  });
+  controls.update(); renderer.render(scene, camera); etiketR.render(scene, camera);
+})();
+window.addEventListener("resize", uygula);
+
+window.addEventListener("message", (e) => {
+  const d = e.data || {};
+  if (d.type === "streamlit:render") {
+    const yeni = d.args || {};
+    const seciliKoru = args.secili && yeni.tiklanabilir ? args.secili : (yeni.secili || null);
+    args = { ...args, ...yeni, secili: seciliKoru };
+    uygula();
+  }
+});
+gonder("streamlit:componentReady", { apiVersion: 1 });
+</script>
+</body>
+</html>

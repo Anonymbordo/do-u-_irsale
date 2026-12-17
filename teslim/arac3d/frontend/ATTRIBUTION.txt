@@ -1,0 +1,4 @@
+3D model: "2022 Volkswagen Taigo R" by BloxBloger
+https://sketchfab.com/3d-models/2022-volkswagen-taigo-r-889c0f12356f4779afac13aa265caf80
+License: CC BY-NC 4.0 (http://creativecommons.org/licenses/by-nc/4.0/) - non-commercial use only.
+Changes: mesh simplified and meshopt-compressed for web (glTF-Transform), body colour changed at runtime.

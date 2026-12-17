@@ -15,7 +15,11 @@ from PIL import Image, ImageOps
 
 from teslim import ocr
 from teslim.db import Depo
-from teslim.detay import PANELLER, detay_cikar, yakin_plan
+from dataclasses import asdict
+
+from teslim.arac3d import DURUM_RENK, SIDDET_RENK, arac_3d
+from teslim.detay import PANELLER, HasarDetay, detay_cikar, siddet_ve_islem, yakin_plan
+from teslim.servis import LASTIKLER, ServisKaydi, degerlendir, ornek_kayit
 from teslim.kroki import kroki_ciz
 from teslim.hasar import ACILAR, RENK, HasarDedektoru, Tespit, ciz, sha256_dosya
 from teslim.irsaliye import eslestir, parse
@@ -78,6 +82,19 @@ def kaydet_bir_kez(img: Image.Image, onek: str) -> Path:
     return Path(kayitli[anahtar])
 
 
+RENK_ANAHTAR = {"beyaz": "Saf Beyaz", "siyah": "Derin Siyah", "kırmızı": "Mercan Kırmızı", "mavi": "Resif Mavi",
+                "gümüş": "Refleks Gümüş", "yeşil": "Enerjik Yeşil", "duman": "Duman Gri", "gri": "Ascot Gri"}
+
+
+def arac_rengi(aciklama: str | None) -> str | None:
+    """İrsaliye açıklamasındaki renkten 3D model gövde rengi."""
+    a = (aciklama or "").lower()
+    return next((v for k, v in RENK_ANAHTAR.items() if k in a), None)
+
+
+TAIGO = json.loads((KOK / "teslim" / "arac_veri" / "vw_taigo.json").read_text(encoding="utf-8"))
+
+
 def siddet_rozet(siddet: str | None) -> str:
     renk = {"hafif": "#E0A800", "orta": "#E8702A", "ağır": "#D62839"}.get(siddet or "", "#888")
     return f"<span class='rozet' style='background:{renk};color:white'>{siddet or '-'}</span>"
@@ -108,7 +125,7 @@ st.caption("⚠️ Prototip / demo. Örnek veriler kurgusaldır.")
 
 db = depo()
 sid = st.session_state.get("sevkiyat_id")
-sekme1, sekme2, sekme3 = st.tabs(["① İrsaliye", "② Araç Kontrol", "③ Özet & Tutanak"])
+sekme1, sekme2, sekme3, sekme4 = st.tabs(["① İrsaliye", "② Araç Kontrol", "③ Özet & Tutanak", "④ Servis & Sağlık"])
 
 # ================= 1) İRSALİYE =================
 with sekme1:
@@ -209,13 +226,57 @@ with sekme2:
 
         if vin:
             st.markdown("#### 2. Hasar kontrolü")
+            kayit_arac = next((a for a in araclar if a["vin"] == vin), {})
+            mevcut = [h for h in db.hasarlar(vin) if h["onay"] == "ONAYLANDI"]
+            yontem = st.radio("Hasar kaydı", ["🚗 3D model üzerinde", "📷 Fotoğrafla"], horizontal=True,
+                              label_visibility="collapsed")
+            sayac = st.session_state.setdefault("_3d_sayac", 0)
+            secim = arac_3d([{"panel": h["panel"], "renk": SIDDET_RENK.get(h["siddet"], "#d62839"),
+                              "etiket": str(i)} for i, h in enumerate(mevcut, 1)],
+                            tiklanabilir=yontem.startswith("🚗"), renk=arac_rengi(kayit_arac.get("aciklama")),
+                            yukseklik=380, key=f"3d_{vin}_{sayac}")
+            if mevcut:
+                for i, h in enumerate(mevcut, 1):
+                    st.markdown(f"**{i}.** {h['panel'] or '-'} · {h['sinif']} · {siddet_rozet(h['siddet'])} "
+                                f"<small>{h['islem'] or ''}</small>", unsafe_allow_html=True)
+
+            if yontem.startswith("🚗"):
+                if not secim:
+                    st.info("Modeli döndürüp hasarın olduğu yere dokun.")
+                else:
+                    with st.container(border=True):
+                        panel = st.selectbox("Panel", PANELLER, index=PANELLER.index(secim["panel"])
+                                             if secim["panel"] in PANELLER else 0, key=f"3dp_{secim['t']}")
+                        c1, c2 = st.columns(2)
+                        sinif = c1.selectbox("Tür", list(RENK), key=f"3ds_{secim['t']}")
+                        boyut = c2.selectbox("Boyut", ["küçük", "orta", "büyük"], index=1, key=f"3db_{secim['t']}")
+                        siddet, islem = siddet_ve_islem(sinif, boyut)
+                        st.markdown(f"Şiddet: {siddet_rozet(siddet)} · Önerilen işlem: **{islem}**",
+                                    unsafe_allow_html=True)
+                        not_ = st.text_input("Not", key=f"3dn_{secim['t']}")
+                        kanit = foto_al("Kanıt fotoğrafı (isteğe bağlı)", f"3df_{secim['t']}")
+                        if st.button("💾 Hasarı kaydet", type="primary", width="stretch"):
+                            yol, hash_ = "", ""
+                            if kanit is not None:
+                                yol = str(kaydet_bir_kez(kanit, f"{vin}_3d"))
+                                hash_ = sha256_dosya(yol)
+                            hid = db.hasar_ekle(vin, "3d", sinif, 1.0, None, yol, hash_,
+                                                detay=HasarDetay(panel, boyut, siddet, islem, 0.0), notlar=not_)
+                            db.hasar_onayla(hid, True)
+                            st.session_state["_3d_sayac"] = sayac + 1
+                            st.rerun()
+
             det = dedektor()
-            if not det.hazir:
+            if yontem.startswith("📷") and not det.hazir:
                 st.caption(f"ℹ️ Hasar modeli yüklü değil ({det.hata}). Hasarı elle işaretleyebilirsin. "
                            "Eğitim: `python train/train_damage.py`")
-            ornek_arac = st.toggle("Örnek araç çizimi kullan (demo)", help="Gerçek araç yokken akışı göstermek için")
+            ornek_arac = yontem.startswith("📷") and st.toggle(
+                "Örnek araç çizimi kullan (demo)", help="Gerçek araç yokken akışı göstermek için")
             demo_tespit: list[Tespit] = []
-            if ornek_arac:
+            himg = None
+            if not yontem.startswith("📷"):
+                pass
+            elif ornek_arac:
                 aci = "sol"
                 himg = ornek_arac_resmi()
                 demo_tespit = [Tespit("çizik", 0.87, ORNEK_CIZIK), Tespit("göçük", 0.74, ORNEK_GOCUK)]
@@ -266,16 +327,6 @@ with sekme2:
                         st.rerun()
                 else:
                     st.success("Bu açıda hasar tespit edilmedi.")
-
-            mevcut = [h for h in db.hasarlar(vin) if h["onay"] == "ONAYLANDI"]
-            if mevcut:
-                st.markdown("**Bu aracın hasar krokisi**")
-                k1, k2 = st.columns([1, 1])
-                k1.image(kroki_ciz([{"no": i, "panel": h["panel"], "siddet": h["siddet"]}
-                                    for i, h in enumerate(mevcut, 1)]), width="stretch")
-                for i, h in enumerate(mevcut, 1):
-                    k2.markdown(f"**{i}.** {h['panel'] or '-'} · {h['sinif']} · {siddet_rozet(h['siddet'])}"
-                                f"<br/><small>{h['islem'] or ''}</small>", unsafe_allow_html=True)
 
             st.markdown("#### 3. Teslim")
             if st.button("✅ Aracı teslim al", type="primary", width="stretch"):
@@ -331,3 +382,113 @@ with sekme3:
             for k in ("sevkiyat_id", "irs_metin", "irs_vinler", "vin_duzeltme", "_kaydedilen"):
                 st.session_state.pop(k, None)
             st.rerun()
+
+# ================= 4) SERVİS & SAĞLIK =================
+with sekme4:
+    st.markdown("#### Servis ölçümleri → araç sağlık raporu")
+    st.caption("Serviste ölçülen değerler girilir; araç üzerinde parça parça durum ve sürüş tavsiyeleri çıkar. "
+               "Eşikler varsayımdır, Doğuş servis verisiyle kalibre edilecek.")
+    o = ornek_kayit()
+    versiyonlar = [f"{v['donanim']} · {v['motor']} · {v['sanziman']}" for v in TAIGO["versiyonlar_tr_aralik_2026"]]
+
+    with st.expander("🚗 Araç", expanded=True):
+        c1, c2 = st.columns(2)
+        s_vin = c1.text_input("Şasi no", o.vin)
+        s_ver = c2.selectbox("Versiyon (VW Taigo)", versiyonlar, index=1)
+        c1, c2, c3 = st.columns(3)
+        s_renk = c1.selectbox("Renk", TAIGO["renkler_tr"], index=TAIGO["renkler_tr"].index("Mercan Kırmızı"))
+        s_km = c2.number_input("Kilometre", 0, 500_000, o.km, step=500)
+        s_yag = c3.number_input("Son yağ değişimi (km)", 0, 500_000, o.son_yag_degisim_km, step=500)
+
+    with st.expander("🛑 Frenler", expanded=True):
+        c1, c2 = st.columns(2)
+        s_bon = c1.number_input("Ön balata (mm)", 0.0, 15.0, float(o.balata_on_mm), 0.1)
+        s_bar = c2.number_input("Arka fren balatası (mm)", 0.0, 15.0, float(o.balata_arka_mm), 0.1)
+        s_hid = st.slider("Fren hidroliği nem (%)", 0.0, 5.0, o.fren_hidrolik_nem, 0.1)
+
+    with st.expander("🛞 Lastikler", expanded=True):
+        s_lastik, s_fark, s_basinc = {}, {}, {}
+        for satir in (("sol ön", "sağ ön"), ("sol arka", "sağ arka")):
+            cols = st.columns(2)
+            for col, poz in zip(cols, satir):
+                with col:
+                    st.markdown(f"**{poz.capitalize()}**")
+                    s_lastik[poz] = st.number_input("Diş (mm)", 0.0, 10.0, float(o.lastik_mm[poz]), 0.1, key=f"l_{poz}")
+                    s_fark[poz] = st.number_input("İç/dış fark (mm)", 0.0, 5.0,
+                                                  float(o.lastik_ic_dis_fark_mm.get(poz, 0.0)), 0.1, key=f"f_{poz}")
+                    s_basinc[poz] = st.number_input("Basınç (bar)", 0.0, 4.0, float(o.lastik_basinc_bar[poz]), 0.1,
+                                                    key=f"b_{poz}")
+
+    with st.expander("🔋 Diğer ölçümler ve kullanım", expanded=False):
+        c1, c2 = st.columns(2)
+        s_aku = c1.slider("Akü sağlığı (%)", 0, 100, int(o.aku_soh))
+        s_sil = c2.checkbox("Silecekler yıpranmış", o.silecek_yipranmis)
+        s_kod = st.text_input("Arıza kodları (virgülle)", ", ".join(o.ariza_kodlari))
+        c1, c2 = st.columns(2)
+        s_sehir = c1.slider("Şehir içi kullanım oranı", 0.0, 1.0, o.sehir_ici_orani, 0.05)
+        s_yol = c2.number_input("Ortalama yolculuk (km)", 1.0, 500.0, float(o.ortalama_yolculuk_km), 1.0)
+
+    versiyon = TAIGO["versiyonlar_tr_aralik_2026"][versiyonlar.index(s_ver)]
+    kayit = ServisKaydi(
+        vin=s_vin.strip().upper(), km=int(s_km), motor=versiyon["motor"],
+        sanziman="DSG" if "DSG" in versiyon["sanziman"] else "Manuel", son_yag_degisim_km=int(s_yag),
+        balata_on_mm=s_bon, balata_arka_mm=s_bar, lastik_mm=s_lastik,
+        lastik_ic_dis_fark_mm={k: v for k, v in s_fark.items() if v > 0}, lastik_basinc_bar=s_basinc,
+        aku_soh=s_aku, fren_hidrolik_nem=s_hid, silecek_yipranmis=s_sil,
+        ariza_kodlari=[k.strip().upper() for k in s_kod.split(",") if k.strip()],
+        sehir_ici_orani=s_sehir, ortalama_yolculuk_km=s_yol)
+    rapor = degerlendir(kayit)
+
+    st.divider()
+    c1, c2 = st.columns([1, 3])
+    c1.metric("Sağlık puanı", f"{rapor.puan}/100")
+    c2.markdown(f"**{rapor.ozet}**")
+
+    # 3D: tekerlek başına lastik + fren, motor bölmesi, akü, hidrolik, silecek
+    sira = {"iyi": 0, "izle": 1, "kritik": 2}
+    bil = {b.ad: b for b in rapor.bilesenler}
+    isaretler = []
+    for poz in LASTIKLER:
+        parcalar = [bil.get(f"{poz.capitalize()} lastik"), bil.get("Ön balatalar" if "ön" in poz else "Arka frenler")]
+        parcalar = [p for p in parcalar if p]
+        if parcalar:
+            en_kotu = max(parcalar, key=lambda p: sira[p.durum]).durum
+            isaretler.append({"panel": f"{poz} jant/lastik", "renk": DURUM_RENK[en_kotu],
+                              "etiket": f"{poz.capitalize()} · {s_lastik[poz]:.1f} mm"})
+    motor = [bil[a] for a in ("Motor yağı", "Arıza kayıtları") if a in bil]
+    if motor:
+        isaretler.append({"panel": "motor bölmesi", "renk": DURUM_RENK[max(motor, key=lambda p: sira[p.durum]).durum],
+                          "etiket": "Motor · yağ" + (" · arıza" if "Arıza kayıtları" in bil else "")})
+    for ad, capa, etiket in (("Akü", "akü", f"Akü %{s_aku}"), ("Fren hidroliği", "fren hidroliği", "Hidrolik"),
+                             ("Silecekler", "silecekler", "Silecek")):
+        if ad in bil:
+            isaretler.append({"panel": capa, "renk": DURUM_RENK[bil[ad].durum], "etiket": etiket})
+    arac_3d(isaretler, mod="servis", renk=s_renk, yukseklik=400, key="3d_servis")
+    st.caption("🟢 iyi · 🟡 takip edilmeli · 🔴 hemen ilgilenilmeli")
+
+    st.markdown("#### Parça durumu")
+    ikon = {"iyi": "🟢", "izle": "🟡", "kritik": "🔴"}
+    for b in sorted(rapor.bilesenler, key=lambda x: -sira[x.durum]):
+        oran = ""
+        if b.asinma_orani:
+            oran = f" · aşınma hızı **{b.asinma_orani:.1f}×** beklenen" if b.asinma_orani >= 1.15 else " · aşınma normal"
+        st.markdown(f"{ikon[b.durum]} **{b.ad}** — {b.deger}{oran}<br/><small>{b.aciklama}</small>",
+                    unsafe_allow_html=True)
+
+    st.markdown("#### Sürüş ve kullanım tavsiyeleri")
+    for tv in rapor.tavsiyeler:
+        with st.container(border=True):
+            st.markdown(f"{'🔴' if tv.oncelik == 1 else '🟡' if tv.oncelik == 2 else '⚪'} **{tv.baslik}**  \n"
+                        f"<small>{tv.neden}</small>", unsafe_allow_html=True)
+            for oneri in tv.oneriler:
+                st.markdown(f"- {oneri}")
+            if tv.etki:
+                st.caption(f"💡 {tv.etki}")
+
+    c1, c2 = st.columns(2)
+    if c1.button("💾 Servis kaydını sakla", width="stretch"):
+        db.servis_kaydet(asdict(kayit), rapor.puan)
+        st.toast("Servis kaydı saklandı")
+    gecmis = db.servis_gecmisi(kayit.vin)
+    if gecmis:
+        c2.caption("Geçmiş: " + " · ".join(f"{g['km']:,} km → {g['puan']}".replace(",", ".") for g in gecmis))

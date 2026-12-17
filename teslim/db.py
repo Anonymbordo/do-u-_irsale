@@ -39,6 +39,14 @@ CREATE TABLE IF NOT EXISTS hasar (
     alan_orani REAL,     -- kutu / fotoğraf alanı (%)
     notlar TEXT
 );
+CREATE TABLE IF NOT EXISTS servis (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    vin TEXT NOT NULL,
+    km INTEGER,
+    zaman TEXT NOT NULL,
+    veri TEXT NOT NULL,      -- ServisKaydi json
+    puan INTEGER
+);
 """
 
 
@@ -104,7 +112,7 @@ class Depo:
             cur = c.execute(
                 "INSERT INTO hasar(vin, aci, sinif, guven, bbox, foto_yolu, foto_sha256, zaman,"
                 " panel, boyut, siddet, islem, alan_orani, notlar) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (vin, aci, sinif, guven, json.dumps(list(bbox)), foto_yolu, foto_sha256, _simdi(),
+                (vin, aci, sinif, guven, json.dumps(list(bbox)) if bbox else None, foto_yolu, foto_sha256, _simdi(),
                  d.panel if d else None, d.boyut if d else None, d.siddet if d else None,
                  d.islem if d else None, d.alan_orani if d else None, notlar))
             return cur.lastrowid
@@ -132,6 +140,18 @@ class Depo:
             d["bbox"] = json.loads(d["bbox"]) if d["bbox"] else None
             out.append(d)
         return out
+
+    # --- servis ---
+    def servis_kaydet(self, kayit: dict, puan: int) -> int:
+        with self._baglan() as c:
+            cur = c.execute("INSERT INTO servis(vin, km, zaman, veri, puan) VALUES (?,?,?,?,?)",
+                            (kayit["vin"], kayit["km"], _simdi(), json.dumps(kayit, ensure_ascii=False), puan))
+            return cur.lastrowid
+
+    def servis_gecmisi(self, vin: str) -> list[dict]:
+        with self._baglan() as c:
+            rows = c.execute("SELECT * FROM servis WHERE vin=? ORDER BY km", (vin,)).fetchall()
+        return [{**dict(r), "veri": json.loads(r["veri"])} for r in rows]
 
     # --- sorgular ---
     def araclar(self, sevkiyat_id: int | None = None) -> list[dict]:

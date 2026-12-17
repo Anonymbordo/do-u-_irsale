@@ -12,6 +12,17 @@ Tırdan inen araçların kabulünü telefonla hızlandıran demo:
 
 > Prototip / demo. Örnek irsaliyedeki firma, kişi ve araç bilgileri kurgusaldır. Logo sadece sunum amaçlı kullanılmıştır.
 
+## 3D araç modeli ve servis modülü
+
+- **3D VW Taigo (three.js):** Araç kontrolünde hasar, model üzerinde dokunularak işaretlenir. Dokunulan yerden panel (ör. sol ön kapı, sağ stop, sol arka jant) otomatik bulunur. Kayıtlı hasarlar numaralı işaretlerle görünür, araç irsaliyedeki renginde gösterilir.
+- **④ Servis & Sağlık:** Servis ölçümleri girilir (balata, lastik diş/iç-dış fark/basınç, akü, fren hidroliği, yağ km'si, arıza kodları, kullanım profili). Çıktılar:
+  - Parça parça durum (iyi / izle / kritik) ve beklenen aşınmaya göre aşınma hızı
+  - 3D model üzerinde renkli durum işaretleri
+  - Sürüş tavsiyeleri (fren, lastik, DSG kullanımı, kısa mesafe/akü, turbo) ve tahmini etkileri
+- Eşikler `teslim/servis.py` içindeki `VARSAYIM` sözlüğündedir; Doğuş servis verisiyle kalibre edilmelidir.
+- three.js `teslim/arac3d/frontend/vendor` içinde yerel olarak bulunur; internet gerekmez.
+- **Model lisansı:** "2022 Volkswagen Taigo R" – BloxBloger, **CC BY-NC 4.0** (yalnızca ticari olmayan kullanım). Ürünleşirse lisanslı bir model gerekir. Ayrıntı: `teslim/arac3d/frontend/ATTRIBUTION.txt`.
+
 ## Kurulum
 
 ```bash
@@ -59,6 +70,9 @@ teslim/irsaliye.py         İrsaliye çözümleme + eşleştirme (olası okuma h
 teslim/hasar.py            YOLO sarmalayıcı, çizim, SHA-256
 teslim/detay.py            Panel / boyut / şiddet / önerilen işlem, yakın plan kesit
 teslim/kroki.py            Üstten araç hasar krokisi
+teslim/servis.py           Servis ölçümleri -> sağlık raporu + sürüş tavsiyeleri
+teslim/arac3d/             3D araç bileşeni (Streamlit + three.js, GLB model)
+teslim/arac_veri/          VW Taigo referans verisi (JSON)
 teslim/ocr.py              EasyOCR sarmalayıcı (satır birleştirme)
 teslim/db.py               SQLite stok + hasar kaydı
 teslim/tutanak.py          PDF tutanak

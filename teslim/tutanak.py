@@ -138,14 +138,19 @@ def _arac_hasar_bolumu(vin: str, aciklama: str, hasarlar: list[dict], s) -> list
             yakin = yakin_plan(foto, bbox, kutu_rengi=RENK.get(h["sinif"], (230, 57, 70)))
             yakin.thumbnail((700, 700))
             gorseller = [_png(yakin, 4.6), _png(tam, 7.4)]
+        elif foto_yolu and Path(foto_yolu).exists():
+            tam = PILImage.open(foto_yolu).convert("RGB")
+            tam.thumbnail((1400, 1400))
+            gorseller = [Paragraph("3D model üzerinde işaretlendi; kanıt fotoğrafı yanda.", s["k"]), _png(tam, 7.4)]
         else:
-            gorseller = [Paragraph("Fotoğraf yok", s["k"]), ""]
+            gorseller = [Paragraph("3D model üzerinde işaretlendi (fotoğraf yok).", s["k"]), ""]
         bilgi = Paragraph(
             f"<b>{i}. {(h.get('panel') or '-').capitalize()} – {h['sinif']}</b><br/>"
             f"Şiddet: <b>{h.get('siddet') or '-'}</b> · Boyut: {h.get('boyut') or '-'}"
-            f" (fotoğrafın %{h.get('alan_orani') or 0:.1f}'i)<br/>"
+            + (f" (fotoğrafın %{h['alan_orani']:.1f}'i)" if h.get("alan_orani") else "") + "<br/>"
             f"Önerilen işlem: {h.get('islem') or '-'}<br/>"
-            f"Çekim açısı: {h.get('aci') or '-'} · Model güveni: %{(h.get('guven') or 0) * 100:.0f}<br/>"
+            + (f"Çekim açısı: {h.get('aci')} · Model güveni: %{(h.get('guven') or 0) * 100:.0f}<br/>"
+               if h.get("aci") != "3d" else "Kaynak: 3D model üzerinde elle işaretleme<br/>")
             + (f"Not: {h['notlar']}<br/>" if h.get("notlar") else "")
             + f"Zaman: {(h.get('zaman') or '').replace('T', ' ')}<br/>"
             f"<font size=6 color='#777777'>SHA-256: {h.get('foto_sha256') or '-'}</font>", s["k3"])
