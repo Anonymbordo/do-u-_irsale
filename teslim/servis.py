@@ -14,6 +14,8 @@ VARSAYIM = {
     "lastik_yeni_mm": 8.0, "lastik_yasal_mm": 1.6, "lastik_izle_mm": 3.0,
     "lastik_omur_km": 55_000,
     "yag_araligi_km": 15_000,           # ⚠️ Türkiye bakım planından doğrulanmalı
+    "bakim_araligi_km": 15_000,         # ⚠️ periyodik bakım (km veya süre, hangisi önce)
+    "bakim_araligi_ay": 12,
     "onerilen_basinc_bar": 2.3,         # ⚠️ yakıt kapağı etiketinden doğrulanmalı
 }
 
@@ -37,6 +39,7 @@ ARIZA_KODLARI = {
 class ServisKaydi:
     vin: str
     km: int
+    tarih: str = ""                          # ISO tarih (YYYY-MM-DD)
     motor: str = "1.0 TSI 116 PS"
     sanziman: str = "DSG"                    # "DSG" | "Manuel"
     son_yag_degisim_km: int = 0
@@ -267,3 +270,107 @@ def ornek_kayit(vin: str = "WVGZZZCSZTY000101") -> ServisKaydi:
         lastik_basinc_bar={"sol ön": 2.2, "sağ ön": 1.9, "sol arka": 2.3, "sağ arka": 2.3},
         aku_soh=74, fren_hidrolik_nem=1.5, silecek_yipranmis=True, ariza_kodlari=["P0562"],
         sehir_ici_orani=0.8, ortalama_yolculuk_km=7)
+
+
+# ---------------- Satış sonrası: bakım planı, trend, ilk adımlar ----------------
+from datetime import date
+
+
+def _tarih(t: str) -> date:
+    return date.fromisoformat(t[:10])
+
+
+@dataclass
+class BakimDurumu:
+    sonraki_km: int
+    sonraki_tarih: str
+    kalan_km: int
+    kalan_gun: int
+    ilerleme: float          # 0..1 (bir önceki bakımdan bu yana)
+    gecikti: bool
+
+
+def bakim_plani(satis_tarihi: str, son_bakim_km: int, son_bakim_tarihi: str | None, simdiki_km: int,
+                bugun: str | None = None) -> BakimDurumu:
+    """Periyodik bakım: son bakımdan itibaren X km veya Y ay, hangisi önce gelirse (varsayım)."""
+    V = VARSAYIM
+    bugun_d = _tarih(bugun) if bugun else date.today()
+    baz = _tarih(son_bakim_tarihi or satis_tarihi)
+    ay = baz.month - 1 + V["bakim_araligi_ay"]
+    sonraki_t = date(baz.year + ay // 12, ay % 12 + 1, min(baz.day, 28))
+    sonraki_km = son_bakim_km + V["bakim_araligi_km"]
+    kalan_km = sonraki_km - simdiki_km
+    kalan_gun = (sonraki_t - bugun_d).days
+    ilerleme = max((simdiki_km - son_bakim_km) / V["bakim_araligi_km"],
+                   (bugun_d - baz).days / max((sonraki_t - baz).days, 1))
+    return BakimDurumu(sonraki_km, sonraki_t.isoformat(), kalan_km, kalan_gun, min(1.0, max(0.0, ilerleme)),
+                       kalan_km <= 0 or kalan_gun <= 0)
+
+
+@dataclass
+class TrendBilgisi:
+    ad: str
+    onceki: float
+    simdiki: float
+    km_arasi: int
+    oran: float | None       # beklenen aşınma hızına göre (1.0 = normal)
+    yorum: str
+
+
+def trend(onceki: ServisKaydi, simdiki: ServisKaydi) -> list[TrendBilgisi]:
+    """İki servis ziyareti arasındaki gerçek aşınma (fabrika değeri varsayımına gerek kalmaz)."""
+    V = VARSAYIM
+    km = simdiki.km - onceki.km
+    if km < 500:
+        return []
+    out: list[TrendBilgisi] = []
+
+    def ekle(ad, a, b, beklenen_mm_km):
+        if a is None or b is None:
+            return
+        fark = a - b
+        if fark < -0.5:      # değişim yapılmış (yeni parça)
+            out.append(TrendBilgisi(ad, a, b, km, None, "Bu aralıkta yenilenmiş."))
+            return
+        oran = (max(fark, 0) / km) / beklenen_mm_km
+        if oran >= 1.3:
+            yorum = f"{_bin(km)} km'de {fark:.1f} mm azalmış; beklenenden {oran:.1f} kat hızlı."
+        elif oran <= 0.7:
+            yorum = f"{_bin(km)} km'de {fark:.1f} mm azalmış; beklenenden yavaş, kullanım çok iyi."
+        else:
+            yorum = f"{_bin(km)} km'de {fark:.1f} mm azalmış; normal aşınma."
+        out.append(TrendBilgisi(ad, a, b, km, round(oran, 2), yorum))
+
+    ekle("Ön balatalar", onceki.balata_on_mm, simdiki.balata_on_mm,
+         (V["balata_yeni_on_mm"] - V["balata_sinir_mm"]) / V["balata_omur_on_km"])
+    ekle("Arka frenler", onceki.balata_arka_mm, simdiki.balata_arka_mm,
+         (V["balata_yeni_arka_mm"] - V["balata_sinir_mm"]) / V["balata_omur_arka_km"])
+    lastik_hiz = (V["lastik_yeni_mm"] - V["lastik_yasal_mm"]) / V["lastik_omur_km"]
+    for poz in LASTIKLER:
+        ekle(f"{poz.capitalize()} lastik", onceki.lastik_mm.get(poz), simdiki.lastik_mm.get(poz), lastik_hiz)
+    if onceki.aku_soh is not None and simdiki.aku_soh is not None:
+        d = onceki.aku_soh - simdiki.aku_soh
+        if d >= 8:
+            out.append(TrendBilgisi("Akü", onceki.aku_soh, simdiki.aku_soh, km, None,
+                                    f"Akü sağlığı iki servis arasında {d:.0f} puan düşmüş."))
+    return out
+
+
+def ilk_adimlar(motor: str, sanziman: str) -> list[tuple[str, str]]:
+    """Yeni araç sahibine ilk haftalar için öneriler (genel; kılavuzdan teyit edilmeli)."""
+    adimlar = [
+        ("İlk 1.500 km: rodaj", "Tam gaz ve çok yüksek devirden kaçının, hızınızı değiştirerek sürün, römork çekmeyin."),
+        ("İlk 200-500 km: yeni fren ve lastikler", "Balatalar ve lastikler alışma sürecinde; sert frenden ve "
+                                                   "agresif virajdan kaçının."),
+        ("Lastik basıncı", f"Ayda bir, soğukken kontrol edin (Taigo için yaklaşık {VARSAYIM['onerilen_basinc_bar']} bar; "
+                          "kesin değer yakıt deposu kapağının içindeki etikette)."),
+        ("İlk bakım randevusu", f"{_bin(VARSAYIM['bakim_araligi_km'])} km veya {VARSAYIM['bakim_araligi_ay']} ay, "
+                               "hangisi önce gelirse (varsayım; Türkiye bakım planından teyit)."),
+        ("Uyarı ışıkları", "Gösterge panelinde sarı/kırmızı bir ışık yanarsa kılavuza bakın ya da servisi arayın."),
+    ]
+    if sanziman == "DSG":
+        adimlar.insert(2, ("DSG ile ilk alışkanlıklar", "Dur-kalkta frene tam basarak bekleyin, yokuşta aracı gazla "
+                                                         "tutmayın; Auto Hold varsa kullanın."))
+    if "TSI" in motor:
+        adimlar.append(("Turbo motor", "Soğuk motorda ilk kilometrelerde yüksek devirden kaçının."))
+    return adimlar

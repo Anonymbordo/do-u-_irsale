@@ -44,14 +44,19 @@ def parse(metin: str) -> Irsaliye:
 
     kalemler: list[IrsaliyeKalemi] = []
     gorulen: set[str] = set()
+    onceki = ""
     for satir in metin.splitlines():
-        for vin in metinden_cikar(satir):
+        vinler = metinden_cikar(satir)
+        for vin in vinler:
             if vin in gorulen:
                 continue
             gorulen.add(vin)
             # VIN'i satırdan çıkarıp kalanı açıklama olarak al
             aciklama = _vin_sil(satir, vin)
+            if len(aciklama) < 4 and onceki:   # tablo hücresi iki satır: açıklama üst satırda
+                aciklama = _temizle(onceki)
             kalemler.append(IrsaliyeKalemi(vin, aciklama))
+        onceki = "" if vinler else satir
     return Irsaliye(no, plaka, kalemler)
 
 
@@ -59,16 +64,22 @@ def _vin_sil(satir: str, vin: str) -> str:
     # satırı karakter karakter tarayıp VIN'e karşılık gelen bölümü atar
     temiz_idx = []
     for i, c in enumerate(satir):
-        if c.isalnum():
+        if c.isascii() and c.isalnum():   # normalize() ile aynı karakter kümesi (Ş, Ğ vb. hariç)
             temiz_idx.append(i)
     normal = normalize(satir)
     pos = normal.find(vin)
     if pos < 0 or len(temiz_idx) < pos + VIN_LEN:
         return satir.strip()
     bas, son = temiz_idx[pos], temiz_idx[pos + VIN_LEN - 1]
-    kalan = (satir[:bas] + " " + satir[son + 1:])
-    kalan = re.sub(r"^\s*\d+[\.\)]\s*", "", kalan)  # sıra numarası
-    return re.sub(r"\s{2,}", " ", kalan).strip(" -|;,\t")
+    return _temizle(satir[:bas] + " " + satir[son + 1:])
+
+
+def _temizle(kalan: str) -> str:
+    kalan = re.sub(r"^\s*\d+[\.\)]?\s+", "", kalan)                 # sıra numarası
+    kalan = re.sub(r"\b[ŞS]as[iı]\s*(No)?\s*[:.]?", " ", kalan, flags=re.I)  # "Şasi:" etiketi
+    kalan = re.sub(r"^\s*[A-Z0-9]{2,5}-[A-Z0-9]{2,5}\s+", "", kalan)     # ürün kodu (TAI-S116)
+    kalan = re.sub(r"\s+1\s+Adet\b.*$", "", kalan, flags=re.I)          # miktar / birim
+    return re.sub(r"\s{2,}", " ", kalan).strip(" -|;,:\t")
 
 
 @dataclass

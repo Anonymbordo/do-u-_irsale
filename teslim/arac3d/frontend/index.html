@@ -278,12 +278,10 @@ renderer.domElement.addEventListener("pointerup", e => {
 // ---------- Döngü ----------
 const saat = new THREE.Clock();
 // Ekranda değilken (gizli sekme, kaydırılmış) çizim yapma: telefonda pil ve işlemci tasarrufu
-let gorunur = true;
-new IntersectionObserver(([g]) => { gorunur = g.isIntersecting && g.intersectionRect.height > 0; })
-  .observe(kap);
+// (gizli Streamlit sekmesinde iframe'in boyutu 0 olur)
 (function dongu() {
   requestAnimationFrame(dongu);
-  if (!gorunur || document.hidden) return;
+  if (document.hidden || window.innerWidth === 0 || window.innerHeight === 0) return;
   const t = saat.getElapsedTime();
   isaretGrubu.children.forEach(o => {
     if (o.userData.nabiz !== undefined) {

@@ -39,6 +39,14 @@ CREATE TABLE IF NOT EXISTS hasar (
     alan_orani REAL,     -- kutu / fotoğraf alanı (%)
     notlar TEXT
 );
+CREATE TABLE IF NOT EXISTS musteri_arac (
+    vin TEXT PRIMARY KEY,
+    sahip TEXT,
+    aciklama TEXT,           -- model / donanım / motor
+    renk TEXT,
+    satis_tarihi TEXT,
+    satis_km INTEGER DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS servis (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     vin TEXT NOT NULL,
@@ -152,6 +160,17 @@ class Depo:
         with self._baglan() as c:
             rows = c.execute("SELECT * FROM servis WHERE vin=? ORDER BY km", (vin,)).fetchall()
         return [{**dict(r), "veri": json.loads(r["veri"])} for r in rows]
+
+    # --- satış sonrası: müşteri araçları ---
+    def musteri_arac_ekle(self, vin: str, sahip: str, aciklama: str, renk: str, satis_tarihi: str,
+                          satis_km: int = 0) -> None:
+        with self._baglan() as c:
+            c.execute("INSERT OR REPLACE INTO musteri_arac VALUES (?,?,?,?,?,?)",
+                      (vin, sahip, aciklama, renk, satis_tarihi, satis_km))
+
+    def musteri_araclari(self) -> list[dict]:
+        with self._baglan() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM musteri_arac ORDER BY satis_tarihi DESC")]
 
     # --- sorgular ---
     def araclar(self, sevkiyat_id: int | None = None) -> list[dict]:

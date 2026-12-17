@@ -1,14 +1,18 @@
 # Araç Teslim Kontrol Asistanı (Prototip)
 
-Tırdan inen araçların kabulünü telefonla hızlandıran demo:
+İki bölüm:
 
-1. **İrsaliye okuma:** İrsaliyenin fotoğrafı çekilir, OCR ile şasi numaraları, irsaliye no ve tır plakası çıkarılır.
-2. **Şasi doğrulama:** VIN formatı kontrol edilir (17 hane, I/O/Q yok), OCR karışıklıkları düzeltilir (O→0, I→1), marka WMI'dan tanınır.
-3. **Eşleştirme:** Gelen araçlar irsaliyeyle karşılaştırılır: eşleşen, gelmeyen, irsaliye dışı. 1-2 karakter farklı okunan şasiler "olası okuma hatası" olarak insana sorulur.
-4. **Hasar tespiti:** Araç fotoğraflarında çizik, göçük, kırık gibi hasarlar YOLO ile işaretlenir. Her tespiti insan onaylar.
-5. **Hasar detayı:** Her hasar için panel (ör. sol ön kapı), boyut, şiddet (hafif/orta/ağır), önerilen işlem (rötuş, PDR, lokal boya, değişim), yakın plan kesit ve not. Panel, çekim açısı + konumdan otomatik tahmin edilir, kullanıcı düzeltebilir. Üstten **araç hasar krokisi** hasarlı panelleri şiddete göre boyar.
-6. **Kanıt:** Her fotoğraf çekildiği anda SHA-256 ile mühürlenir ve zaman damgası alır.
-7. **Tutanak:** Fotoğraflı, imza alanlı PDF teslim/hasar tutanağı oluşturulur.
+**Araç kabul (bayi)** – 3 adım:
+1. **İrsaliye:** Fotoğraf çekilir, OCR ile kaç aracın geleceği, şasi numaraları, irsaliye no ve tır plakası çıkar.
+2. **Kontrol listesi:** Tüm araçlar listelenir. Şasinin son 6 hanesi büyük yazılır, irsaliyedeki renk şerit olarak görünür. Her araçta iki büyük buton vardır: **Sorunsuz** (tek dokunuş) ve **Hasar var** (3D model üzerinde dokunarak işaretleme, isteğe bağlı kanıt fotoğrafı). Son hanelerle arama yapılabilir, kalan araçlar toplu onaylanabilir, irsaliye dışı araç eklenebilir (benzer şasi uyarısıyla).
+3. **Tutanak:** Teslim alınan, hasarlı, gelmeyen ve irsaliye dışı araçlar özetlenir. Hasar krokili, mühürlü fotoğraflı PDF tutanak indirilir.
+
+**Satış sonrası (müşteri)** – aracın satıldıktan sonraki yolculuğu:
+- 3D sağlık görünümü, sağlık puanı, sıradaki bakıma kalan km ve tarih
+- **Tavsiyeler:** Son iki servis arasındaki gerçek aşınma trendi (ör. "13.500 km'de 4 mm, beklenenden 1,5 kat hızlı") ve sürüş tavsiyeleri
+- **Yolculuk:** Satın alma, servis ziyaretleri ve sıradaki bakımdan oluşan zaman çizelgesi ile puan grafiği
+- **Yeni servis kaydı:** Serviste ölçülen değerlerin girildiği form
+- **İlk adımlar:** Yeni araç sahibine rodaj, DSG kullanımı, lastik basıncı ve ilk bakım bilgisi
 
 > Prototip / demo. Örnek irsaliyedeki firma, kişi ve araç bilgileri kurgusaldır. Logo sadece sunum amaçlı kullanılmıştır.
 

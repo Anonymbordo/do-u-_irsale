@@ -42,3 +42,17 @@ def test_servis_db(tmp_path):
     db.servis_kaydet(asdict(k), degerlendir(k).puan)
     g = db.servis_gecmisi(k.vin)
     assert len(g) == 1 and g[0]["veri"]["lastik_mm"]["sağ ön"] == 3.6
+
+
+def test_bakim_plani_ve_trend(tmp_path):
+    from teslim.demo import DEMO_VIN, tohumla
+    from teslim.servis import ServisKaydi, bakim_plani, ilk_adimlar, trend
+    b = bakim_plani("2025-12-20", 8500, "2026-06-12", 22000, bugun="2026-12-17")
+    assert b.sonraki_km == 23500 and b.kalan_km == 1500 and b.sonraki_tarih == "2027-06-12"
+    db = Depo(tmp_path / "d.db"); tohumla(db); tohumla(db)
+    g = db.servis_gecmisi(DEMO_VIN)
+    assert len(g) == 2 and len(db.musteri_araclari()) == 1
+    t = {x.ad: x for x in trend(ServisKaydi(**g[0]["veri"]), ServisKaydi(**g[1]["veri"]))}
+    assert t["Ön balatalar"].oran > 1.3            # 13.500 km'de 4 mm
+    assert t["Akü"].simdiki == 74
+    assert any("DSG" in a for a, _ in ilk_adimlar("1.0 TSI 116 PS", "DSG"))
