@@ -24,16 +24,20 @@ class Irsaliye:
         return [k.vin for k in self.kalemler]
 
 
-_IRS_NO = re.compile(r"(?:S[ıi]ra\s*No|[İI]rsaliye\s*No)\s*[:#.]?\s*([A-Z0-9][A-Z0-9 \-/]{2,}[A-Z0-9])",
-                     re.I)
+_DEGER = r"([A-Z0-9][A-Z0-9 \-/]{2,}[0-9])"
+_IRS_NO = [re.compile(r"(?:S[ıi]ra\s*No|[İIi]rsal\w*\s*No)\s*[:#.]?\s*" + _DEGER, re.I),
+           re.compile(r"[İIi]rsal\w*\s*[:#]\s*" + _DEGER, re.I)]
 _PLAKA = re.compile(r"\b(0[1-9]|[1-7][0-9]|8[01])\s?([A-Z]{1,3})\s?(\d{2,4})\b")
 
 
 def parse(metin: str) -> Irsaliye:
     """OCR'dan gelen irsaliye metnini çözümler. Her satırda en fazla bir VIN varsayılır."""
     no = None
-    if m := _IRS_NO.search(metin):
-        no = re.sub(r"\s+", " ", m.group(1)).strip()
+    for desen in _IRS_NO:
+        if m := desen.search(metin):
+            no = re.sub(r"\s+", " ", m.group(1)).strip()
+            no = re.sub(r"(?<=\d)\s+(?=\d)", "", no)      # OCR'ın böldüğü numara: "0 05 102" -> "005102"
+            break
     plaka = None
     # Önce "Plaka" geçen satıra bak, yoksa tüm metinde ara
     plaka_satiri = next((s for s in metin.splitlines() if "PLAKA" in s.upper()), "")
@@ -78,7 +82,7 @@ def _temizle(kalan: str) -> str:
     kalan = re.sub(r"^\s*\d+[\.\)]?\s+", "", kalan)                 # sıra numarası
     kalan = re.sub(r"\b[ŞS]as[iı]\s*(No)?\s*[:.]?", " ", kalan, flags=re.I)  # "Şasi:" etiketi
     kalan = re.sub(r"^\s*[A-Z0-9]{2,5}-[A-Z0-9]{2,5}\s+", "", kalan)     # ürün kodu (TAI-S116)
-    kalan = re.sub(r"\s+1\s+Adet\b.*$", "", kalan, flags=re.I)          # miktar / birim
+    kalan = re.sub(r"\s*\b(1\s+)?Adet\b.*$", "", kalan, flags=re.I)     # miktar / birim
     return re.sub(r"\s{2,}", " ", kalan).strip(" -|;,:\t")
 
 

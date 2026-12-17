@@ -1,5 +1,3 @@
 -r requirements.txt
-easyocr              # cihaz üzerinde klasik OCR (matbu belgeler, PyTorch indirir)
-ultralytics          # hasar tespit modeli eğitimi / çıkarımı
-opencv-python-headless
+ultralytics          # hasar tespit modeli eğitimi / çıkarımı (PyTorch indirir)
 pytest

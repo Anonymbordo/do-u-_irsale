@@ -31,15 +31,25 @@
 
 `demo_data/irsaliyeler/` klasöründe doğru cevaplarıyla (JSON) 6 örnek belge var: matbu Doğuş formu, e-İrsaliye, tır yükleme listesi, elle doldurulmuş form, bunun telefon fotoğrafı ve şoförün bloknot notu. Yeniden üretmek için: `python demo_data/irsaliye_ornekleri.py`.
 
-Okuma motoru şu sırayla seçilir:
-1. **Görsel yapay zeka (Claude):** `ANTHROPIC_API_KEY` tanımlıysa kullanılır. El yazısını, eğik fotoğrafı ve farklı formatları okur, yapılandırılmış JSON döner. Okunan her şasi yine VIN kurallarıyla doğrulanır: O→0 ve I→1 düzeltilir, okunamayan karakter `?` ile işaretlenir ve kullanıcıya düzelttirilir.
-2. **EasyOCR:** Cihazda kuruluysa kullanılır. Sadece matbu belgeler için uygundur.
-3. **Demo:** Hiçbiri yoksa örnek belgenin doğru içeriği yüklenir ve bu açıkça belirtilir.
+**Okuma motoru tamamen yerel çalışır, internet ya da API gerekmez** (`teslim/okuma_motoru.py`):
+1. **Belge düzeltme:** Telefon fotoğrafında kâğıdın köşeleri bulunur, perspektif ve kontrast düzeltilir. A4/A5 oranı kontrol edilir; tablo çerçevesi kâğıt sanılmaz.
+2. **OCR:** RapidOCR (PaddleOCR modellerinin ONNX sürümü) kullanılır. CPU'da birkaç saniye sürer, PyTorch gerekmez, modeller pakette gelir.
+3. **VIN yapısıyla düzeltme** (`teslim/vin_duzelt.py`):
+   - Bilinen üretici kodu şartı: gürültü elenir.
+   - VW Grubu şablonu: `WMI + ZZZ + model + Z + yıl + fabrika + 6 haneli seri`. Skoda ZZZ kullanmaz.
+   - Karakter karışıklıkları düzeltilir: 2↔Z, 5↔S, 0↔O↔D, 1↔I↔L, V↔N…
+   - Eksik ya da fazla karakter için alternatifler denenir.
+4. **Sevkiyat konsensüsü:** Aynı irsaliyedeki araçların ortak haneleri (üretici, ZZZ, yıl) birbirini doğrular. Model kodu ve fabrika farklı olabileceği için zorlanmaz.
+5. Her düzeltme kaydedilir. Emin olunmayan şasiler kontrol listesinde **"Şasi okuması emin değil"** etiketiyle gösterilir.
+
+**Ölçüm (6 örnek, 38 şasi):** Ham OCR 22/38 doğru buldu, okuma motoru **38/38**. Matbu belgeler 21/21, el yazısı 17/17.
+Hiç görülmemiş 8 el yazısı örneğinde (43 şasi) sonuç **38/43**. Yanlış ama "emin" denen okuma **0**; 5 şasi hiç bulunamadı ve araç sayısı eksik çıktığı için fark edilir.
+Not: Örneklerdeki el yazısı fontla üretildi. Gerçek el yazısında oranlar düşecektir, gerçek irsaliyelerle test edilmeli.
 
 ## Telefondan açma
 
 - **Aynı Wi-Fi:** `streamlit run app.py --server.address 0.0.0.0`, ardından telefonda `http://<bilgisayar-IP>:8501`. Kamera HTTPS ister; bu yolla fotoğrafı "Dosya" seçeneğiyle yükle.
-- **İnternetten, HTTPS ile (önerilen):** Streamlit Community Cloud'da repoyu seç, ana dosya `app.py`. `requirements.txt` hafif sürümdür. API anahtarı Settings → Secrets bölümüne `ANTHROPIC_API_KEY = "..."` olarak girilir.
+- **İnternetten, HTTPS ile (canlı kamera için):** `cloudflared tunnel --url http://localhost:8501` komutuyla ya da Streamlit Community Cloud'da (`app.py`, `requirements.txt`).
 
 ## Kurulum
 
@@ -47,7 +57,7 @@ Okuma motoru şu sırayla seçilir:
 python -m venv .venv
 .venv\Scripts\activate          # Windows  (Linux/mac: source .venv/bin/activate)
 pip install -r requirements.txt          # hafif
-pip install -r requirements-tam.txt      # + EasyOCR, YOLO (büyük)
+pip install -r requirements-tam.txt      # + YOLO hasar modeli eğitimi (büyük)
 ```
 
  OCR kurulu değilse örnek irsaliye simüle edilir, model yoksa hasar elle işaretlenir.
@@ -92,7 +102,8 @@ teslim/kroki.py            Üstten araç hasar krokisi
 teslim/servis.py           Servis ölçümleri -> sağlık raporu + sürüş tavsiyeleri
 teslim/arac3d/             3D araç bileşeni (Streamlit + three.js, GLB model)
 teslim/arac_veri/          VW Taigo referans verisi (JSON)
-teslim/ocr.py              EasyOCR sarmalayıcı (satır birleştirme)
+teslim/okuma_motoru.py     Yerel irsaliye okuma (belge düzeltme + RapidOCR + VIN düzeltme)
+teslim/vin_duzelt.py       VIN yapısıyla OCR hatası düzeltme + sevkiyat konsensüsü
 teslim/db.py               SQLite stok + hasar kaydı
 teslim/tutanak.py          PDF tutanak
 train/train_damage.py      Hasar modeli eğitimi (CarDD COCO -> YOLO dönüştürücü dahil)

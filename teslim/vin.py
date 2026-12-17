@@ -38,7 +38,15 @@ WMI_MARKA = {
     "WP1": "Porsche (SUV)",
     "VSS": "SEAT",
     "VSK": "Cupra/SEAT",
+    # Türkiye pazarında yaygın diğer üreticiler
+    "VF1": "Renault", "VF3": "Peugeot", "VF7": "Citroën", "ZFA": "Fiat", "NM4": "Tofaş (Fiat)",
+    "NMT": "Toyota Türkiye", "NLH": "Hyundai Assan", "KMH": "Hyundai", "TMA": "Hyundai (Çekya)",
+    "WF0": "Ford (Almanya)", "NM0": "Ford Otosan", "WDD": "Mercedes-Benz", "W1K": "Mercedes-Benz",
+    "WBA": "BMW", "WMW": "MINI",
 }
+VW_GRUBU = {"WVW", "WVG", "WV1", "WV2", "WAU", "WUA", "TMB", "WP0", "WP1", "VSS", "VSK"}
+# Avrupa'da 4-6. haneye 'ZZZ' koyan üreticiler (Skoda TMB koymaz: TMBJR7NX4...)
+ZZZ_SABLONU = {"WVW", "WVG", "WV1", "WV2", "WAU", "WUA", "WP0", "WP1", "VSS", "VSK"}
 
 
 @dataclass

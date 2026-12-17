@@ -6,7 +6,6 @@ Telefonda: aynı Wi-Fi'da  http://<bilgisayar-ip>:8501  (kamera için HTTPS gere
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -20,7 +19,7 @@ try:  # iPhone HEIC fotoğrafları
 except ImportError:
     pass
 
-from teslim import ocr, ocr_llm
+from teslim import okuma_motoru
 from teslim.db import Depo
 from dataclasses import asdict
 
@@ -128,6 +127,8 @@ st.markdown("""
   .arac-kart .vin { font-size:.72rem; color:var(--soluk); }
   .arac-kart .model { font-size:.85rem; color:var(--yazi); font-weight:600; }
   .arac-kart .sag { margin-left:auto; }
+  .arac-kart .teyit { font-size:.75rem; font-weight:700; color:#8a5a00; background:#FBEFC4;
+      border-radius:8px; padding:2px 8px; margin-top:4px; display:inline-block; }
   .ozet-bant { display:flex; gap:8px; margin:6px 0 10px; }
   .ozet-bant div { flex:1; background:#fff; border:1px solid var(--cizgi); border-radius:14px; padding:8px 10px; }
   .ozet-bant b { display:block; font-size:1.4rem; font-weight:800; color:var(--yazi); }
@@ -234,13 +235,6 @@ st.markdown(f"""
 <div class="demo-not">Prototip. Örnek irsaliye, müşteri ve araç verileri kurgusaldır.</div>
 """, unsafe_allow_html=True)
 
-# API anahtarı: Streamlit Cloud "Secrets" veya ortam değişkeni
-try:
-    if "ANTHROPIC_API_KEY" in st.secrets:
-        os.environ.setdefault("ANTHROPIC_API_KEY", st.secrets["ANTHROPIC_API_KEY"])
-except Exception:
-    pass
-
 db = depo()
 bolum = st.segmented_control("Bölüm", ["Araç kabul", "Satış sonrası"], default="Araç kabul",
                              key="bolum", label_visibility="collapsed", width="stretch") or "Araç kabul"
@@ -306,7 +300,8 @@ if bolum == "Araç kabul":
     # ---------- 1) İRSALİYE ----------
     if adim == 1:
         st.markdown("#### İrsaliyeyi okut")
-        st.caption("Matbu, e-irsaliye, taşıma listesi ya da el yazısı olabilir. Fotoğrafını çek, araç listesi çıksın.")
+        st.caption("Matbu, e-irsaliye, taşıma listesi ya da el yazısı olabilir. Fotoğrafını çek; okuma bu cihazda, "
+                   "internetsiz yapılır.")
         kaynaklar = ["Kendi fotoğrafım"] + list(ORNEK_ADLARI.values())
         secim = st.selectbox("Belge", kaynaklar, index=1, label_visibility="collapsed")
         ornek_ad = next((k for k, v in ORNEK_ADLARI.items() if v == secim), None)
@@ -320,43 +315,32 @@ if bolum == "Araç kabul":
             with st.expander("Belgeyi göster", expanded=not ornek_ad):
                 st.image(img, width="stretch")
 
-        with st.expander("Yapay zeka okuma ayarı (el yazısı için)"):
-            st.caption("El yazısını klasik OCR okuyamaz; görsel yapay zeka gerekir. Anahtar sadece bu oturumda tutulur.")
-            st.text_input("Anthropic API anahtarı", type="password", key="api_key",
-                          placeholder="sk-ant-…  (ANTHROPIC_API_KEY ortam değişkeni de olur)")
-        api_key = st.session_state.get("api_key") or None
-        yz = ocr_llm.mevcut_mu(api_key)
-        motor = "Yapay zeka (el yazısı dahil)" if yz else "Klasik OCR (matbu)" if ocr.mevcut_mu() else None
-
-        if img is not None and st.button(f"İrsaliyeyi oku · {motor}" if motor else "İrsaliyeyi oku (demo)",
-                                         type="primary", width="stretch"):
+        motor_var = okuma_motoru.mevcut_mu()
+        if img is not None and st.button("İrsaliyeyi oku", type="primary", width="stretch"):
             st.session_state.pop("okuma_uyarilari", None)
-            try:
-                if yz:
-                    with st.spinner("Yapay zeka belgeyi okuyor…"):
-                        sonuc = ocr_llm.oku(img, api_key=api_key)
-                    st.session_state["irs_metin"] = ocr_llm.irsaliye_metni(sonuc.irsaliye)
-                    st.session_state["okuma_uyarilari"] = sonuc.uyarilar
-                elif ocr.mevcut_mu():
-                    with st.spinner("Belge okunuyor…"):
-                        st.session_state["irs_metin"] = ocr.oku(img)
-                elif ornek_ad:
-                    g = json.loads((ORNEK_KLASOR / f"{ornek_ad}.json").read_text(encoding="utf-8"))
-                    st.session_state["irs_metin"] = "\n".join(
-                        [f"İrsaliye No: {g['irsaliye_no']}", f"Araç Plakası: {g['tir_plaka']}"]
-                        + [f"{i} {k['aciklama']} Şasi: {k['vin']}" for i, k in enumerate(g["kalemler"], 1)])
-                    st.session_state["okuma_uyarilari"] = [
-                        "Demo: bu cihazda okuma motoru yok, örnek belgenin doğru içeriği yüklendi. "
-                        "Gerçek okuma için yapay zeka anahtarı gir ya da EasyOCR kur."]
-                else:
-                    st.session_state["okuma_uyarilari"] = [
-                        "Bu cihazda okuma motoru yok. Yapay zeka anahtarı gir ya da metni aşağıya yapıştır."]
-            except Exception as e:  # ağ / anahtar / model hatası
-                st.session_state["okuma_uyarilari"] = [f"Okuma başarısız: {e}. Metni elle düzeltebilirsin."]
+            if motor_var:
+                with st.spinner("Belge okunuyor… (bu cihazda, internetsiz)"):
+                    sonuc = okuma_motoru.oku(img)
+                st.session_state["irs_metin"] = sonuc.metin
+                st.session_state["okuma_uyarilari"] = sonuc.uyarilar
+                st.session_state["vin_guven"] = {v: (o.guven, o.duzeltmeler) for v, o in sonuc.vinler.items()}
+                if sonuc.belge_duzeltildi:
+                    st.session_state["okuma_uyarilari"].insert(0, "Fotoğraftaki kâğıt bulundu ve düzeltildi.")
+            elif ornek_ad:
+                g = json.loads((ORNEK_KLASOR / f"{ornek_ad}.json").read_text(encoding="utf-8"))
+                st.session_state["irs_metin"] = "\n".join(
+                    [f"İrsaliye No: {g['irsaliye_no']}", f"Araç Plakası: {g['tir_plaka']}"]
+                    + [f"{i} {k['aciklama']} Şasi: {k['vin']}" for i, k in enumerate(g["kalemler"], 1)])
+                st.session_state["okuma_uyarilari"] = [
+                    "Okuma motoru kurulu değil; örnek belgenin doğru içeriği yüklendi. "
+                    "Kurmak için: pip install rapidocr-onnxruntime"]
+            else:
+                st.session_state["okuma_uyarilari"] = [
+                    "Okuma motoru kurulu değil (pip install rapidocr-onnxruntime). Metni aşağıya yazabilirsin."]
             st.rerun()
 
         for u in st.session_state.get("okuma_uyarilari", []):
-            st.warning(u)
+            (st.info if u.startswith("Fotoğraftaki") else st.warning)(u)
         metin = st.session_state.get("irs_metin", "")
         with st.expander("Okunan metni kontrol et / düzelt", expanded=bool(metin) and "?" in metin):
             st.text_area("Okunan metin", key="irs_metin", height=170, label_visibility="collapsed")
@@ -402,7 +386,10 @@ if bolum == "Araç kabul":
                 st.markdown(
                     f"<div class='arac-kart'><div class='renk' style='background:{renk}'></div>"
                     f"<div><div class='son'>{a['vin'][-6:]}</div><div class='vin'>{a['vin']}</div>"
-                    f"<div class='model'>{a.get('aciklama') or 'İrsaliyede yok'}</div></div>"
+                    f"<div class='model'>{a.get('aciklama') or 'İrsaliyede yok'}</div>"
+                    + ("<div class='teyit'>Şasi okuması emin değil: araç üzerindeki şasiyle karşılaştır</div>"
+                       if st.session_state.get("vin_guven", {}).get(a["vin"], ("yüksek",))[0] != "yüksek" else "")
+                    + "</div>"
                     f"<div class='sag'>{rozet(a['durum'], kontrol_sirasinda=True)}</div></div>", unsafe_allow_html=True)
                 if a["vin"] == aktif:
                     hasar_editoru(a["vin"], a.get("aciklama"))
@@ -488,7 +475,8 @@ if bolum == "Araç kabul":
             st.session_state["adim"] = 2
             st.rerun()
         if c2.button("Yeni irsaliye", width="stretch"):
-            for k in ("sevkiyat_id", "irs_metin", "aktif_vin", "_kaydedilen", "adim"):
+            for k in ("sevkiyat_id", "irs_metin", "aktif_vin", "_kaydedilen", "adim", "vin_guven",
+                      "okuma_uyarilari"):
                 st.session_state.pop(k, None)
             st.rerun()
 

@@ -1,0 +1,60 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from teslim.vin_duzelt import sevkiyat_konsensusu, vin_oku
+
+ORNEK = Path(__file__).parent.parent / "demo_data" / "irsaliyeler"
+
+
+@pytest.mark.parametrize("ocr, beklenen", [
+    ("WVGZ2ZCS2TY000451", "WVGZZZCSZTY000451"),      # Z -> 2 karışıklığı
+    ("WNG2ZZCSZTY000451", "WVGZZZCSZTY000451"),      # V -> N, Z -> 2
+    ("WVGZZZCSZTY000S7I", "WVGZZZCSZTY000571"),      # seri noda S -> 5, I -> 1
+    ("TMBJR7NX4TY0002O3", "TMBJR7NX4TY000203"),      # Skoda: ZZZ yok
+])
+def test_vin_duzeltme(ocr, beklenen):
+    assert vin_oku(ocr).vin == beklenen
+
+
+def test_gurultu_vin_sayilmaz():
+    assert vin_oku("PLAKASI 34 ABC 1234") is None
+    assert vin_oku("Sevk Tarihi 16-12-2026") is None
+
+
+def test_eksik_karakter_sevkiyatla_tamamlanir():
+    okumalar = [vin_oku(f"WVGZZZCSZTY00045{i}") for i in range(1, 5)] + [vin_oku("WVGZZ2CZTY000455")]
+    sevkiyat_konsensusu(okumalar)
+    assert okumalar[-1].vin == "WVGZZZCSZTY000455" and okumalar[-1].guven != "yüksek"
+
+
+def test_fazla_karakter_tek_basina_belirsiz_sevkiyatta_cozulur():
+    tek = vin_oku("WVG2Z2ZCS2TY000S7I")                     # WV2 de geçerli üretici kodu: belirsiz
+    assert tek.guven == "düşük"
+    okumalar = [vin_oku(f"WVGZZZCSZTY00057{i}") for i in range(2, 6)] + [vin_oku("WVG2Z2ZCS2TY000S7I")]
+    sevkiyat_konsensusu(okumalar)
+    assert okumalar[-1].vin == "WVGZZZCSZTY000571"
+
+
+def test_farkli_model_cogunluga_cekilmez():
+    okumalar = [vin_oku(f"WVGZZZCSZTY00033{i}") for i in range(1, 7)] + [vin_oku("WVGZZZD1ZTV000337")]
+    sevkiyat_konsensusu(okumalar)
+    assert okumalar[-1].vin == "WVGZZZD1ZTV000337"        # T-Roc Taigo'ya çevrilmemeli
+
+
+rapidocr = pytest.importorskip("rapidocr_onnxruntime")
+
+
+def test_ornek_irsaliyelerin_tamami():
+    from PIL import Image
+    from teslim import okuma_motoru
+    toplam = dogru = 0
+    for png in sorted(ORNEK.glob("*.png")):
+        g = json.loads(png.with_suffix(".json").read_text(encoding="utf-8"))
+        s = okuma_motoru.oku(Image.open(png))
+        gercek = [k["vin"] for k in g["kalemler"]]
+        toplam += len(gercek)
+        dogru += sum(v in s.irsaliye.vinler for v in gercek)
+        assert not [v for v in s.irsaliye.vinler if v not in gercek], png.name   # uydurma VIN yok
+    assert dogru == toplam
