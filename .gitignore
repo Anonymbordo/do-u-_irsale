@@ -5,3 +5,5 @@ runs/
 datasets/
 __pycache__/
 .pytest_cache/
+cloudflared.exe
+*.exe
