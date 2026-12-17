@@ -31,6 +31,11 @@
 
 `demo_data/irsaliyeler/` klasöründe doğru cevaplarıyla (JSON) 6 örnek belge var: matbu Doğuş formu, e-İrsaliye, tır yükleme listesi, elle doldurulmuş form, bunun telefon fotoğrafı ve şoförün bloknot notu. Yeniden üretmek için: `python demo_data/irsaliye_ornekleri.py`.
 
+**Belge kaynakları (en güvenilirden başlayarak):**
+1. **e-İrsaliye XML / PDF dosyası:** UBL-TR XML veya metin katmanlı PDF okunur. Kesin sonuç verir, OCR gerekmez. Örnekler: `07_e_irsaliye.xml`, `08_e_irsaliye.pdf`.
+2. **Fotoğraf:** Aşağıdaki yerel okuma motoru kullanılır. Birden fazla fotoğraf yüklenebilir, sonuçlar birleştirilir.
+3. **Hızlı giriş:** Aynı tırdaki şasilerin başı ortaktır. Ortak başlangıç bir kez girilir (ya da okunan şasilerden otomatik gelir), sonra her araç için sadece son haneler yazılır: `451 452 453`.
+
 **Okuma motoru tamamen yerel çalışır, internet ya da API gerekmez** (`teslim/okuma_motoru.py`):
 1. **Belge düzeltme:** Telefon fotoğrafında kâğıdın köşeleri bulunur, perspektif ve kontrast düzeltilir. A4/A5 oranı kontrol edilir; tablo çerçevesi kâğıt sanılmaz.
 2. **OCR:** RapidOCR (PaddleOCR modellerinin ONNX sürümü) kullanılır. CPU'da birkaç saniye sürer, PyTorch gerekmez, modeller pakette gelir.

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ÖRNEK BELGE - DEMO AMAÇLIDIR - GERÇEK SEVKİYAT DEĞİLDİR -->
+<DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:CustomizationID>TR1.2.1</cbc:CustomizationID>
+  <cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>
+  <cbc:ID>DOT2026000005177</cbc:ID>
+  <cbc:UUID>0b9e1c52-7a44-4d9b-9f1e-5f3a8c2d7e61</cbc:UUID>
+  <cbc:IssueDate>2026-12-16</cbc:IssueDate>
+  <cbc:DespatchAdviceTypeCode>SEVK</cbc:DespatchAdviceTypeCode>
+  <cac:Shipment>
+    <cbc:ID>1</cbc:ID>
+    <cac:ShipmentStage><cac:TransportMeans><cac:RoadTransport>
+      <cbc:LicensePlateID schemeID="PLAKA">34 DGS 704</cbc:LicensePlateID>
+    </cac:RoadTransport></cac:TransportMeans></cac:ShipmentStage>
+  </cac:Shipment>
+  <cac:DespatchLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">1</cbc:DeliveredQuantity>
+    <cac:Item>
+      <cbc:Name>VW Taigo Life 1.0 TSI 95 PS - Saf Beyaz</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>WVGZZZCSZTY000611</cbc:ID></cac:SellersItemIdentification>
+      <cac:AdditionalItemIdentification><cbc:ID schemeID="MOTORNO">DLA670043</cbc:ID></cac:AdditionalItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+  <cac:DespatchLine>
+    <cbc:ID>2</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">1</cbc:DeliveredQuantity>
+    <cac:Item>
+      <cbc:Name>VW Taigo Life 1.0 TSI 116 PS DSG - Ascot Gri</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>WVGZZZCSZTY000612</cbc:ID></cac:SellersItemIdentification>
+      <cac:AdditionalItemIdentification><cbc:ID schemeID="MOTORNO">DLA965481</cbc:ID></cac:AdditionalItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+  <cac:DespatchLine>
+    <cbc:ID>3</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">1</cbc:DeliveredQuantity>
+    <cac:Item>
+      <cbc:Name>VW Taigo Style 1.0 TSI 116 PS DSG - Mercan Kırmızı</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>WVGZZZCSZTY000613</cbc:ID></cac:SellersItemIdentification>
+      <cac:AdditionalItemIdentification><cbc:ID schemeID="MOTORNO">DLA390706</cbc:ID></cac:AdditionalItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+  <cac:DespatchLine>
+    <cbc:ID>4</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">1</cbc:DeliveredQuantity>
+    <cac:Item>
+      <cbc:Name>VW Taigo R-Line 1.0 TSI 116 PS DSG - Derin Siyah</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>WVGZZZCSZTY000614</cbc:ID></cac:SellersItemIdentification>
+      <cac:AdditionalItemIdentification><cbc:ID schemeID="MOTORNO">DLA366178</cbc:ID></cac:AdditionalItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+  <cac:DespatchLine>
+    <cbc:ID>5</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">1</cbc:DeliveredQuantity>
+    <cac:Item>
+      <cbc:Name>VW Taigo Style 1.5 TSI 150 PS DSG - Refleks Gümüş</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>WVGZZZCSZTY000615</cbc:ID></cac:SellersItemIdentification>
+      <cac:AdditionalItemIdentification><cbc:ID schemeID="MOTORNO">DLA342303</cbc:ID></cac:AdditionalItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+  <cac:DespatchLine>
+    <cbc:ID>6</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">1</cbc:DeliveredQuantity>
+    <cac:Item>
+      <cbc:Name>VW T-Roc Style 1.5 eTSI 150 PS DSG - Refleks Gümüş</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>WVGZZZD1ZTV000616</cbc:ID></cac:SellersItemIdentification>
+      <cac:AdditionalItemIdentification><cbc:ID schemeID="MOTORNO">DLA127982</cbc:ID></cac:AdditionalItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+  <cac:DespatchLine>
+    <cbc:ID>7</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">1</cbc:DeliveredQuantity>
+    <cac:Item>
+      <cbc:Name>VW Tiguan Life 1.5 eTSI DSG - Duman Gri</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>WVGZZZCTZTW000617</cbc:ID></cac:SellersItemIdentification>
+      <cac:AdditionalItemIdentification><cbc:ID schemeID="MOTORNO">DLA826986</cbc:ID></cac:AdditionalItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>
+</DespatchAdvice>

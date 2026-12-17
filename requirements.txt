@@ -5,3 +5,4 @@ reportlab>=4
 numpy
 rapidocr-onnxruntime     # yerel OCR (PaddleOCR modelleri, ONNX; PyTorch gerektirmez, modeller pakette)
 pillow-heif              # iPhone HEIC fotoğrafları
+pypdf                    # e-İrsaliye PDF metni

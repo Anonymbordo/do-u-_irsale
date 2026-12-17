@@ -19,7 +19,7 @@ try:  # iPhone HEIC fotoğrafları
 except ImportError:
     pass
 
-from teslim import okuma_motoru
+from teslim import e_irsaliye, okuma_motoru
 from teslim.db import Depo
 from dataclasses import asdict
 
@@ -42,7 +42,9 @@ ORNEK_KLASOR = KOK / "demo_data" / "irsaliyeler"
 ORNEK_ADLARI = {"01_matbu_dogus": "Matbu irsaliye (Doğuş formu)", "02_e_irsaliye": "e-İrsaliye çıktısı",
                 "03_tasima_listesi": "Tır yükleme / teslim listesi", "04_el_yazili_form": "Elle doldurulmuş form",
                 "05_el_yazili_foto": "Elle doldurulmuş form (telefon fotoğrafı)",
-                "06_bloknot_notu": "Şoförün bloknot notu (el yazısı)"}
+                "06_bloknot_notu": "Şoförün bloknot notu (el yazısı)",
+                "07_e_irsaliye.xml": "e-İrsaliye XML dosyası (kesin)", "08_e_irsaliye.pdf": "e-İrsaliye PDF (kesin)"}
+DOSYA_SECENEGI = "e-İrsaliye dosyası yükle (XML / PDF)"
 
 st.set_page_config(page_title="Araç Kabul · Doğuş", page_icon="🚗", layout="centered",
                    initial_sidebar_state="collapsed")
@@ -302,54 +304,101 @@ if bolum == "Araç kabul":
         st.markdown("#### İrsaliyeyi okut")
         st.caption("Matbu, e-irsaliye, taşıma listesi ya da el yazısı olabilir. Fotoğrafını çek; okuma bu cihazda, "
                    "internetsiz yapılır.")
-        kaynaklar = ["Kendi fotoğrafım"] + list(ORNEK_ADLARI.values())
-        secim = st.selectbox("Belge", kaynaklar, index=1, label_visibility="collapsed")
+        kaynaklar = ["Kendi fotoğrafım", DOSYA_SECENEGI] + list(ORNEK_ADLARI.values())
+        secim = st.selectbox("Belge", kaynaklar, index=2, label_visibility="collapsed")
         ornek_ad = next((k for k, v in ORNEK_ADLARI.items() if v == secim), None)
         if st.session_state.get("_son_belge") != secim:      # belge değişti: eski okumayı temizle
             st.session_state["_son_belge"] = secim
-            st.session_state.pop("irs_metin", None)
-            st.session_state.pop("okuma_uyarilari", None)
-        if ornek_ad:
+            for k in ("irs_metin", "okuma_uyarilari", "vin_guven"):
+                st.session_state.pop(k, None)
+
+        resimler, dosya_veri, dosya_tur = [], None, None
+        if ornek_ad and ornek_ad.endswith((".xml", ".pdf")):
+            dosya_veri, dosya_tur = (ORNEK_KLASOR / ornek_ad).read_bytes(), ornek_ad.rsplit(".", 1)[1]
+        elif ornek_ad:
             resimler = [Image.open(ORNEK_KLASOR / f"{ornek_ad}.png").convert("RGB")]
+        elif secim == DOSYA_SECENEGI:
+            st.caption("Bayiye e-posta / portal ile gelen e-İrsaliye XML'i veya PDF'i. Okuma kesindir, fotoğraf gerekmez.")
+            d = st.file_uploader("e-İrsaliye", type=["xml", "pdf"], key="irs_edosya")
+            if d:
+                dosya_veri, dosya_tur = d.getvalue(), d.name.rsplit(".", 1)[-1].lower()
         else:
-            st.caption("📸 İpucu: Araç tablosu ekranı doldursun; net ve gölgesiz olsun. Tablo uzunsa üst ve alt "
-                       "yarısını ayrı çekip birlikte yükle.")
+            st.caption("📸 Araç tablosu ekranı doldursun; net ve gölgesiz olsun. Tablo uzunsa üst ve alt "
+                       "yarısını ayrı çekip birlikte yükle. Ekranda duran irsaliyeyi çekme, dosyasını yükle.")
             dosyalar = st.file_uploader("İrsaliye fotoğrafları", type=["jpg", "jpeg", "png", "webp", "heic"],
                                         accept_multiple_files=True, key="irs_dosyalar",
                                         help="Telefonda dokununca 'Fotoğraf Çek' seçeneği çıkar.")
             resimler = [ImageOps.exif_transpose(Image.open(d)).convert("RGB") for d in dosyalar or []]
-        img = resimler[0] if resimler else None
         if resimler:
             with st.expander(f"Belgeyi göster ({len(resimler)} fotoğraf)", expanded=not ornek_ad):
                 for r in resimler:
                     st.image(r, width="stretch")
 
-        motor_var = okuma_motoru.mevcut_mu()
-        if img is not None and st.button("İrsaliyeyi oku", type="primary", width="stretch"):
+        hazir = bool(resimler or dosya_veri)
+        if hazir and st.button("İrsaliyeyi oku", type="primary", width="stretch"):
             st.session_state.pop("okuma_uyarilari", None)
-            if motor_var:
-                with st.spinner(f"{len(resimler)} fotoğraf okunuyor… (bu cihazda, internetsiz)"):
-                    sonuc = okuma_motoru.oku_coklu(resimler)
-                st.session_state["irs_metin"] = sonuc.metin
-                st.session_state["okuma_uyarilari"] = sonuc.uyarilar
-                st.session_state["vin_guven"] = {v: (o.guven, o.duzeltmeler) for v, o in sonuc.vinler.items()}
-                if sonuc.belge_duzeltildi:
-                    st.session_state["okuma_uyarilari"].insert(0, "Fotoğraftaki kâğıt bulundu ve düzeltildi.")
-            elif ornek_ad:
-                g = json.loads((ORNEK_KLASOR / f"{ornek_ad}.json").read_text(encoding="utf-8"))
-                st.session_state["irs_metin"] = "\n".join(
-                    [f"İrsaliye No: {g['irsaliye_no']}", f"Araç Plakası: {g['tir_plaka']}"]
-                    + [f"{i} {k['aciklama']} Şasi: {k['vin']}" for i, k in enumerate(g["kalemler"], 1)])
-                st.session_state["okuma_uyarilari"] = [
-                    "Okuma motoru kurulu değil; örnek belgenin doğru içeriği yüklendi. "
-                    "Kurmak için: pip install rapidocr-onnxruntime"]
-            else:
-                st.session_state["okuma_uyarilari"] = [
-                    "Okuma motoru kurulu değil (pip install rapidocr-onnxruntime). Metni aşağıya yazabilirsin."]
+            st.session_state.pop("vin_guven", None)
+            uyarilar = []
+            try:
+                if dosya_tur == "xml":
+                    irs = e_irsaliye.xml_oku(dosya_veri)
+                elif dosya_tur == "pdf":
+                    irs, metin_var = e_irsaliye.pdf_oku(dosya_veri)
+                    if not metin_var:
+                        uyarilar.append("Bu PDF taranmış bir görüntü, içinde metin yok. Fotoğraf olarak yükle "
+                                        "ya da e-İrsaliye XML'ini kullan.")
+                elif okuma_motoru.mevcut_mu():
+                    with st.spinner(f"{len(resimler)} fotoğraf okunuyor… (bu cihazda, internetsiz)"):
+                        sonuc = okuma_motoru.oku_coklu(resimler)
+                    irs = sonuc.irsaliye
+                    uyarilar += sonuc.uyarilar
+                    st.session_state["vin_guven"] = {v: (o.guven, o.duzeltmeler) for v, o in sonuc.vinler.items()}
+                    if sonuc.belge_duzeltildi:
+                        uyarilar.insert(0, "Fotoğraftaki kâğıt bulundu ve düzeltildi.")
+                else:
+                    irs = parse("")
+                    uyarilar.append("Okuma motoru kurulu değil (pip install rapidocr-onnxruntime). "
+                                    "Son haneleri aşağıdan hızlıca girebilirsin.")
+                if dosya_tur and irs.kalemler:
+                    uyarilar.insert(0, f"e-İrsaliye dosyasından {len(irs.kalemler)} araç kesin olarak okundu.")
+            except Exception as e:
+                irs = parse("")
+                uyarilar.append(f"Belge okunamadı: {e}")
+            st.session_state["irs_metin"] = "\n".join(
+                [f"İrsaliye No: {irs.no or ''}", f"Araç Plakası: {irs.plaka or ''}"]
+                + [f"{i} {k.aciklama} Şasi: {k.vin}" for i, k in enumerate(irs.kalemler, 1)])
+            st.session_state["okuma_uyarilari"] = uyarilar
             st.rerun()
 
         for u in st.session_state.get("okuma_uyarilari", []):
-            (st.info if u.startswith("Fotoğraftaki") else st.warning)(u)
+            (st.success if u.startswith("e-İrsaliye dosyasından") else
+             st.info if u.startswith("Fotoğraftaki") else st.warning)(u)
+
+        # ---- Hızlı giriş: sadece son haneler (aynı tırdaki şasilerin başı ortaktır) ----
+        if "irs_metin" in st.session_state:
+            mevcut = parse(st.session_state.get("irs_metin", "")).vinler
+            with st.expander("⚡ Hızlı giriş: şasinin sadece son hanelerini yaz",
+                             expanded=len(mevcut) == 0 or bool(st.session_state.get("okuma_uyarilari"))):
+                st.caption("Aynı tırdaki araçların şasileri genelde sadece son hanelerde farklıdır. Ortak başlangıcı "
+                           "bir kez gir (ya da okunan şasilerden otomatik gelir), sonra her araç için son haneleri yaz.")
+                on_ek = st.text_input("Ortak başlangıç", value=e_irsaliye.ortak_on_ek(mevcut) if mevcut else "",
+                                      placeholder="ör. WVGZZZCSZTY000  (ya da tek bir tam şasi)",
+                                      key=f"onek_{len(mevcut)}").strip().upper()
+                girdi = st.text_input("Son haneler", placeholder="451 452 453 454 455 456", key="son_haneler")
+                if girdi:
+                    yeni_v, hatali = e_irsaliye.son_hanelerden(on_ek, girdi)
+                    yeni_v = [v for v in yeni_v if v not in mevcut]
+                    if yeni_v:
+                        st.markdown("Eklenecek: " + ", ".join(f"`{v}`" for v in yeni_v))
+                    if hatali:
+                        st.warning(f"Tamamlanamadı: {', '.join(hatali)}. Ortak başlangıcı kontrol et "
+                                   "(seri no 6 hane: 000451 gibi) ya da tam şasiyi yaz.")
+                    if yeni_v and st.button(f"{len(yeni_v)} aracı listeye ekle", width="stretch"):
+                        n = len(mevcut)
+                        st.session_state["irs_metin"] = st.session_state.get("irs_metin", "").rstrip() + "\n" + \
+                            "\n".join(f"{n + i} Şasi: {v}" for i, v in enumerate(yeni_v, 1))
+                        st.session_state.pop("son_haneler", None)
+                        st.rerun()
         metin = st.session_state.get("irs_metin", "")
         with st.expander("Okunan metni kontrol et / düzelt", expanded=bool(metin) and "?" in metin):
             st.text_area("Okunan metin", key="irs_metin", height=170, label_visibility="collapsed")

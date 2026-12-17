@@ -69,3 +69,17 @@ def test_coklu_fotograf_birlestirme():
     s = okuma_motoru.oku_coklu([ust, alt])
     g = json.loads((ORNEK / "03_tasima_listesi.json").read_text(encoding="utf-8"))
     assert sorted(s.irsaliye.vinler) == sorted(k["vin"] for k in g["kalemler"])      # tekrar yok, eksik yok
+
+
+def test_e_irsaliye_xml_pdf_ve_hizli_giris():
+    from teslim.e_irsaliye import ortak_on_ek, pdf_oku, son_hanelerden, xml_oku
+    g = json.loads((ORNEK / "07_e_irsaliye.json").read_text(encoding="utf-8"))
+    gercek = [k["vin"] for k in g["kalemler"]]
+    x = xml_oku((ORNEK / "07_e_irsaliye.xml").read_bytes())
+    p, metin_var = pdf_oku((ORNEK / "08_e_irsaliye.pdf").read_bytes())
+    assert x.vinler == gercek and p.vinler == gercek and metin_var
+    assert x.no == p.no == g["irsaliye_no"] and x.plaka == p.plaka == g["tir_plaka"]
+    on = ortak_on_ek(gercek[:2])
+    v, hata = son_hanelerden(on, "613 614, 4X4")
+    assert v == [gercek[2], gercek[3]] and hata == ["4X4"]
+    assert son_hanelerden("WVGZZZCSZTY", "451")[0] == ["WVGZZZCSZTY000451"]

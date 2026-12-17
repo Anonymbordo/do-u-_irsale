@@ -322,10 +322,79 @@ def ornek_06():
     kaydet("06_bloknot_notu", foto, "DO-2026/005188", "41 TR 9033", araclar, "el_yazisi_bloknot")
 
 
+# ---------------------------------------------------------------- 07-08 e-İrsaliye dosyaları
+def ornek_07_08():
+    """e-İrsaliye UBL-TR XML ve metin katmanlı PDF (OCR'sız, kesin okuma)."""
+    araclar = arac_listesi(611, 7)
+    no, plaka = "DOT2026000005177", "34 DGS 704"
+    satirlar = "".join(f"""
+  <cac:DespatchLine>
+    <cbc:ID>{i}</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">1</cbc:DeliveredQuantity>
+    <cac:Item>
+      <cbc:Name>{a['model']} - {a['renk']}</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>{a['vin']}</cbc:ID></cac:SellersItemIdentification>
+      <cac:AdditionalItemIdentification><cbc:ID schemeID="MOTORNO">{a['motor_no']}</cbc:ID></cac:AdditionalItemIdentification>
+    </cac:Item>
+  </cac:DespatchLine>""" for i, a in enumerate(araclar, 1))
+    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!-- ÖRNEK BELGE - DEMO AMAÇLIDIR - GERÇEK SEVKİYAT DEĞİLDİR -->
+<DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:CustomizationID>TR1.2.1</cbc:CustomizationID>
+  <cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>
+  <cbc:ID>{no}</cbc:ID>
+  <cbc:UUID>0b9e1c52-7a44-4d9b-9f1e-5f3a8c2d7e61</cbc:UUID>
+  <cbc:IssueDate>2026-12-16</cbc:IssueDate>
+  <cbc:DespatchAdviceTypeCode>SEVK</cbc:DespatchAdviceTypeCode>
+  <cac:Shipment>
+    <cbc:ID>1</cbc:ID>
+    <cac:ShipmentStage><cac:TransportMeans><cac:RoadTransport>
+      <cbc:LicensePlateID schemeID="PLAKA">{plaka}</cbc:LicensePlateID>
+    </cac:RoadTransport></cac:TransportMeans></cac:ShipmentStage>
+  </cac:Shipment>{satirlar}
+</DespatchAdvice>
+"""
+    CIKTI.mkdir(exist_ok=True)
+    (CIKTI / "07_e_irsaliye.xml").write_text(xml, encoding="utf-8")
+    # PDF (metin katmanlı)
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen import canvas
+    pdfmetrics.registerFont(TTFont("DV", FONT)); pdfmetrics.registerFont(TTFont("DVB", FONT_B))
+    c = canvas.Canvas(str(CIKTI / "08_e_irsaliye.pdf"), pagesize=A4)
+    W, H = A4
+    c.setFont("DVB", 18); c.drawString(40, H - 60, "e-İRSALİYE")
+    c.setFont("DV", 10)
+    for k, satir in enumerate([f"İrsaliye No: {no}", "Düzenleme Tarihi: 16-12-2026", f"Araç Plakası: {plaka}",
+                               "Gönderici: Doğuş Otomotiv Servis ve Tic. A.Ş.", "Alıcı: Doğuş Oto - Örnek Yetkili Bayi"]):
+        c.drawString(40, H - 90 - k * 15, satir)
+    y = H - 190
+    c.setFont("DVB", 9)
+    for x, b in zip((40, 70, 330, 470), ("Sıra", "Mal / Hizmet", "Şasi No", "Miktar")):
+        c.drawString(x, y, b)
+    c.setFont("DV", 9)
+    for i, a in enumerate(araclar, 1):
+        y -= 18
+        c.drawString(40, y, str(i)); c.drawString(70, y, f"{a['model']} - {a['renk']}"[:44])
+        c.drawString(330, y, a["vin"]); c.drawString(470, y, "1 ADET")
+    c.setFillColorRGB(0.75, 0.12, 0.18); c.drawCentredString(W / 2, 30, DEMO)
+    c.save()
+    (CIKTI / "07_e_irsaliye.json").write_text(json.dumps(
+        {"tur": "e-irsaliye-xml", "irsaliye_no": no, "tir_plaka": plaka,
+         "kalemler": [{"vin": a["vin"], "aciklama": f"{a['model']} - {a['renk']}"} for a in araclar]},
+        ensure_ascii=False, indent=2), encoding="utf-8")
+    (CIKTI / "08_e_irsaliye.json").write_text((CIKTI / "07_e_irsaliye.json").read_text(encoding="utf-8")
+                                              .replace('"e-irsaliye-xml"', '"e-irsaliye-pdf"'), encoding="utf-8")
+
+
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, str(KOK))
     CIKTI.mkdir(exist_ok=True)
-    ornek_01(); ornek_02(); ornek_03(); ornek_04_05(); ornek_06()
+    ornek_01(); ornek_02(); ornek_03(); ornek_04_05(); ornek_06(); ornek_07_08()
     for p in sorted(CIKTI.glob("*.png")):
         print(p.name, Image.open(p).size)
