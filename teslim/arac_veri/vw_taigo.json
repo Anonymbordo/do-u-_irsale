@@ -1,0 +1,106 @@
+{
+  "_aciklama": "VW Taigo referans verisi (Türkiye, Aralık 2026). 'dogrulanmali' alanları resmi kullanım kılavuzu / Doğuş servis verisiyle teyit edilmeli.",
+  "_guncelleme": "2026-12-17",
+  "marka": "Volkswagen",
+  "model": "Taigo",
+  "kasa": "SUV Coupé, 5 kapı, 5 koltuk",
+  "platform": "MQB A0",
+  "nesil_kodu": "CS1",
+  "uretim_yeri": "Volkswagen Navarra, Pamplona (İspanya)",
+  "turkiye_satis_2026_ocak_kasim": {"adet": 21638, "kaynak": "ODMD", "not": "Doğuş'un 2026'da en çok satan modeli"},
+
+  "versiyonlar_tr_aralik_2026": [
+    {"donanim": "Life",   "motor": "1.0 TSI 95 PS",  "sanziman": "5 ileri manuel", "liste_fiyati_tl": 2292100},
+    {"donanim": "Life",   "motor": "1.0 TSI 116 PS", "sanziman": "7 ileri DSG",    "liste_fiyati_tl": 2748100},
+    {"donanim": "Style",  "motor": "1.0 TSI 116 PS", "sanziman": "7 ileri DSG",    "liste_fiyati_tl": 3098100},
+    {"donanim": "R-Line", "motor": "1.0 TSI 116 PS", "sanziman": "7 ileri DSG",    "liste_fiyati_tl": 3231100},
+    {"donanim": "Style",  "motor": "1.5 TSI 150 PS", "sanziman": "7 ileri DSG",    "liste_fiyati_tl": 3295100},
+    {"donanim": "R-Line", "motor": "1.5 TSI 150 PS", "sanziman": "7 ileri DSG",    "liste_fiyati_tl": 3525100}
+  ],
+
+  "motorlar": {
+    "1.0 TSI 95 PS": {
+      "kod_ailesi": "EA211", "silindir": 3, "hacim_cc": 999, "guc_kw": 70, "guc_ps": 95,
+      "tork_nm": 175, "tork_devir": "1600-3500", "sanziman": "5 ileri manuel",
+      "max_hiz_kmh": 183, "sifir_yuz_sn": 11.1
+    },
+    "1.0 TSI 116 PS": {
+      "kod_ailesi": "EA211", "silindir": 3, "cap_strok_mm": "74.5 x 76.4", "hacim_cc": 999,
+      "guc_kw": 85, "guc_ps": 116, "guc_devir": "5000-5500",
+      "tork_nm": 200, "tork_devir": "2000-3500", "sanziman": "7 ileri DSG (kuru kavramalı)",
+      "max_hiz_kmh": 196, "sifir_yuz_sn": 10.2, "wltp_l_100km": 5.7, "emisyon": "Euro 6 EA"
+    },
+    "1.5 TSI 150 PS": {
+      "kod_ailesi": "EA211 evo", "silindir": 4, "hacim_cc": 1498, "guc_kw": 110, "guc_ps": 150,
+      "tork_nm": 250, "tork_devir": "1500-3500", "sanziman": "7 ileri DSG",
+      "max_hiz_kmh": 212, "sifir_yuz_sn": 8.3
+    }
+  },
+
+  "olculer_mm": {
+    "uzunluk": 4266, "genislik_aynasiz": 1757, "genislik_aynali": 1995,
+    "yukseklik": "1494-1518 (kaynağa göre)", "dingil_mesafesi": 2554,
+    "on_iz": "1523-1531", "arka_iz": "1508-1516",
+    "donus_capi_m": "10.7-10.9"
+  },
+  "bagaj_l": {"normal": "438-440", "koltuklar_katli": 1222},
+  "yakit_deposu_l": 40,
+  "agirlik_kg": {
+    "bos_min_1.0_95": 1220, "bos_min_1.0_110_116": 1260, "bos_min_1.5": 1304,
+    "azami_yuklu_1.0_95": 1680, "azami_yuklu_1.0_110_116": 1720, "azami_yuklu_1.5": 1750
+  },
+
+  "jant_lastik": {
+    "bijon_deseni": "5x100", "merkez_delik_mm": 57.1, "bijon_disi": "M14 x 1.5",
+    "secenekler": [
+      {"jant": "6J x 16 ET35/39", "lastik": "205/60 R16 92H", "not": "Life standart (Belmopan)"},
+      {"jant": "6J x 16",         "lastik": "195/60 R16 89H"},
+      {"jant": "6.5J x 17 ET39",  "lastik": "205/55 R17 91V", "not": "Style (Aberdeen) / R-Line (Valencia)"},
+      {"jant": "7J x 18 ET39",    "lastik": "215/45 R18 89V", "not": "opsiyon (Funchal / Misano)"}
+    ],
+    "lastik_basinci_bar": {"deger": "~2.3 (normal yük)", "dogrulanmali": true,
+                           "not": "Resmi değer yakıt deposu kapağının içindeki etikette; yüke göre değişir"},
+    "stepne": "yer tasarruflu stepne (Türkiye Life donanım listesinde)"
+  },
+
+  "bakim": {
+    "motor_yagi_1.0_tsi": {"norm": "VW 508 00", "viskozite": "0W-20", "dogrulanmali": true},
+    "motor_yagi_kapasite_l": {"deger": null, "dogrulanmali": true, "not": "Kılavuz / ELSA'dan alınmalı"},
+    "servis_araligi": {"deger": null, "dogrulanmali": true, "not": "Türkiye bakım planı Doğuş'tan alınmalı"}
+  },
+
+  "aydinlatma": {
+    "standart": "LED far + LED stop",
+    "style_r_line": "IQ.LIGHT LED Matrix far",
+    "ozel": "önde ve arkada LED ışık şeridi"
+  },
+  "ekranlar": {
+    "gosterge": "8\" Digital Cockpit / 10.25\" Digital Cockpit Pro",
+    "multimedya": "6.5\" Composition / 8\" Discover Media / 9.2\" Discover Pro (donanıma göre)"
+  },
+  "surus_destek": ["Front Assist (şehir içi acil fren, yaya/bisikletli)", "Lane Assist", "Driver Alert",
+                   "Lastik basınç kaybı göstergesi", "opsiyon: IQ.DRIVE Travel Assist, Side Assist, Park Assist"],
+  "renkler_tr": ["Ascot Gri", "Saf Beyaz", "Refleks Gümüş", "Duman Gri", "Resif Mavi", "Mercan Kırmızı",
+                 "Enerjik Yeşil", "Derin Siyah"],
+  "opsiyonlar_tr_eylul_2026": {"metalik_renk_tl": 20440, "panoramik_acilir_cam_tavan_tl": 58940},
+
+  "vin": {
+    "wmi_olasi": "WVG (Volkswagen SUV)", "model_kodu_hane_7_8_olasi": "CS",
+    "model_yili_2026_harf": "T",
+    "dogrulanmali": true,
+    "not": "Gerçek şasi etiketinden teyit edilmeli; demo VIN'leri örnek formattadır"
+  },
+
+  "hasar_panelleri": ["ön tampon", "kaput", "ön cam", "tavan", "arka cam", "bagaj kapağı", "arka tampon",
+                      "sol/sağ far", "sol/sağ stop", "sol/sağ ön çamurluk", "sol/sağ ön kapı", "sol/sağ arka kapı",
+                      "sol/sağ arka çamurluk", "sol/sağ marşpiyel", "sol/sağ ayna", "4 jant/lastik"],
+
+  "eksik_veri_dogus_tan_alinacak": [
+    "Türkçe resmi kullanım kılavuzu (PDF / dijital)",
+    "Motor yağı kapasitesi ve Türkiye periyodik bakım planı",
+    "Lastik basınç etiketi (tüm jant/yük kombinasyonları)",
+    "Renk kodları (boya kodu) ve panel parça numaraları",
+    "Gerçek VIN örnekleri ve Türkiye'ye gelen stok yapısı",
+    "Teslimatta en sık görülen hasar türleri ve panelleri"
+  ]
+}
