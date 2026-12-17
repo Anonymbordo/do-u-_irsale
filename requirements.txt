@@ -4,3 +4,4 @@ pillow>=10
 reportlab>=4
 numpy
 anthropic>=0.40      # el yazılı irsaliye okuma (API anahtarı gerekir)
+pillow-heif          # iPhone HEIC fotoğrafları

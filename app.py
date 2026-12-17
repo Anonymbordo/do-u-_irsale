@@ -14,6 +14,12 @@ from pathlib import Path
 import streamlit as st
 from PIL import Image, ImageOps
 
+try:  # iPhone HEIC fotoğrafları
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
 from teslim import ocr, ocr_llm
 from teslim.db import Depo
 from dataclasses import asdict
@@ -194,10 +200,13 @@ def rozet(durum: str, kontrol_sirasinda: bool = False) -> str:
 
 
 def foto_al(etiket: str, anahtar: str) -> Image.Image | None:
-    kaynak = st.radio("Kaynak", ["Kamera", "Dosya"], horizontal=True, key=f"{anahtar}_kaynak",
-                      label_visibility="collapsed")
-    dosya = (st.camera_input(etiket, key=f"{anahtar}_kam") if kaynak == "Kamera"
-             else st.file_uploader(etiket, type=["jpg", "jpeg", "png", "webp"], key=f"{anahtar}_dosya"))
+    """Varsayılan: dosya seçici. Telefonda 'Fotoğraf Çek' seçeneği sunar, http'de de çalışır
+    ve tam çözünürlüklü fotoğraf verir. Canlı kamera yalnızca https bağlantıda açılır."""
+    kaynak = st.radio("Kaynak", ["Fotoğraf çek / yükle", "Canlı kamera"], horizontal=True,
+                      key=f"{anahtar}_kaynak", label_visibility="collapsed")
+    dosya = (st.camera_input(etiket, key=f"{anahtar}_kam") if kaynak == "Canlı kamera"
+             else st.file_uploader(etiket, type=["jpg", "jpeg", "png", "webp", "heic"], key=f"{anahtar}_dosya",
+                                   help="Telefonda dokununca 'Fotoğraf Çek' seçeneği çıkar."))
     return ImageOps.exif_transpose(Image.open(dosya)).convert("RGB") if dosya else None
 
 
