@@ -169,20 +169,25 @@ def test_karakter_seti_egitimle_ayni():
     assert ocr_motorlari.SATIR_KARAKTERLER == sentetik.KARAKTERLER
 
 
-def test_glm_ocr_seritler_ve_tablo(monkeypatch):
-    """GLM-OCR (Ollama) markdown tablo döndürür; uzun belge şeritlere bölünür, çakışan satırlar tekrarlanmaz."""
+def test_glm_ocr_sayfa_ve_tablo_bandi(monkeypatch):
+    """GLM-OCR: başlık tüm sayfadan, şasiler tablo bandından (iki çağrı); markdown tablo ve tekrar ayıklanır."""
     from PIL import Image
     from teslim import ocr_motorlari, okuma_motoru
     cagri = []
-    yanit = ("# Sevk İrsaliyesi\nİrsaliye Seri / Sıra No: DO-2026/005102\n"
-             "| sıra no | Malın Cinsi | Miktarı |\n|---|---|---|\n"
-             "| 1 | Taigo Life WVGZZZCSZTY000451 | 1 |\n| 2 | Taigo Style WVGZZZCSZTY000452 | 1 |")
+    sayfa = ("# Sevk İrsaliyesi\nİrsaliye Seri / Sıra No: DO-2026/005102\nAraç Plakası: 06 ABC 778\n"
+             "| 1 | Taigo Life WVGZZZCCZTY000451 | 1 |")
+    tablo = ("| sıra no | Malın Cinsi | Miktarı |\n|---|---|---|\n"
+             "| 1 | Taigo Life WVGZZZCS2TY000451 | 1 |\n| 2 | Taigo Style WVGZZZCS2TY000452 | 1 |\n"
+             "| 1 | Taigo Life WVGZZZCS2TY000451 | 1 |\n| 2 | Taigo Style WVGZZZCS2TY000452 | 1 |")
 
     def sahte(yol, veri=None, zaman_asimi=2):
         cagri.append(veri["prompt"])
-        return {"response": yanit}
+        return {"response": sayfa if len(cagri) == 1 else tablo}
     monkeypatch.setattr(ocr_motorlari, "vlm_modeli", lambda: "glm-ocr:latest")
     monkeypatch.setattr(ocr_motorlari, "_ollama_istek", sahte)
-    s = okuma_motoru.oku(Image.new("RGB", (1200, 2400), "white"), motor="yapay_zeka")
-    assert len(cagri) > 1 and cagri[0] == "Text Recognition:"      # şeritlere bölündü, GLM istemi
-    assert s.irsaliye.vinler == ["WVGZZZCSZTY000451", "WVGZZZCSZTY000452"]
+    monkeypatch.setattr(ocr_motorlari, "ppocr6_hazir", lambda: True)
+    monkeypatch.setattr(ocr_motorlari, "tablo_bandi", lambda img: (0, 100, img.width, 400))
+    s = okuma_motoru.oku(Image.new("RGB", (1200, 1600), "white"), motor="yapay_zeka")
+    assert cagri == ["Text Recognition:", "Text Recognition:"]
+    assert s.irsaliye.vinler == ["WVGZZZCSZTY000451", "WVGZZZCSZTY000452"]   # sayfadaki "CC" okuması kullanılmadı
+    assert s.irsaliye.no == "DO-2026/005102" and s.irsaliye.plaka.replace(" ", "") == "06ABC778"

@@ -355,28 +355,55 @@ def _md_temizle(metin: str) -> list[str]:
     return out
 
 
+def tablo_bandi(img: Image.Image):
+    """PP-OCRv6 kutularından araç tablosunun yatay bandını bul (tam çözünürlük koordinatı).
+    Üst sınır "Malın / Ürünün Cinsi" ya da "Miktarı" başlığı, alt sınır "Taşıma ve İrsaliye Bilgileri"."""
+    import re
+    arr = _rgb(img, 2000)
+    k = img.width / arr.shape[1]
+    ust = alt = None
+    for u, a, _s, _sg, t in _ppocr6_kutular(arr):
+        tl = t.lower()
+        if re.search(r"cins|miktar", tl) and ust is None:
+            ust = u
+        if ust is not None and u > ust and re.search(r"ta[şs][ıi]ma|ta[şs][ıi]y[ıi]c[ıi]|irsaliye bilgi", tl):
+            alt = u if alt is None else min(alt, u)
+    if ust is None:
+        return None
+    alt = alt or ust + arr.shape[0] * 0.35
+    return (0, int(max(0, ust - 10) * k), img.width, int(alt * k))
+
+
+def _sasi_iceren(satir: str) -> bool:
+    import re
+    return bool(re.search(r"[A-Z0-9]{12,}", satir.replace(" ", "")))
+
+
 def vlm_satirlar(img: Image.Image) -> list[str]:
-    """Belgeyi üst üste binen yatay şeritlere bölerek okut: model görüntüyü küçültse bile küçük el yazısı
-    yeterince büyük kalır. Şeritlerin çakıştığı yerde tekrarlanan satırlar atılır."""
+    """GLM-OCR ile iki çağrı (gerçek irsaliye fotoğrafında ölçüldü, egitim/glm_deney.py):
+    1) Tüm sayfa (1800 px): irsaliye no, plaka, tarih gibi başlık bilgileri. ~10 sn
+    2) Sadece araç tablosu bandı (1800 px): şasiler. Tüm sayfaya göre çok daha doğru (5/6'ya 0/6). ~8 sn
+    Tablo bulunamazsa sadece tüm sayfa kullanılır."""
     model = vlm_modeli()
-    im = img.convert("RGB")
-    k = min(1.0, 1800 / im.width)
-    if k < 1:
-        im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
-    W, H = im.size
-    serit = max(600, int(W * 0.75))
-    if H <= serit * 1.3:
+
+    def oku(im):
+        im = im.convert("RGB")
+        if im.width > 1800:
+            im = im.resize((1800, int(im.height * 1800 / im.width)), Image.LANCZOS)
         return _md_temizle(_vlm_cagir(im, model))
-    adim = int(serit * 0.8)
-    satirlar: list[str] = []
-    for y0 in range(0, H, adim):
-        parca = im.crop((0, y0, W, min(H, y0 + serit)))
-        for s in _md_temizle(_vlm_cagir(parca, model)):
-            if s not in satirlar[-12:]:      # çakışma bölgesinden gelen tekrar
-                satirlar.append(s)
-        if y0 + serit >= H:
-            break
-    return satirlar
+
+    sayfa = oku(img)
+    try:
+        bant = tablo_bandi(img) if ppocr6_hazir() else None
+    except Exception:
+        bant = None
+    if not bant:
+        return sayfa
+    tablo = list(dict.fromkeys(oku(img.crop(bant))))      # model tabloyu bazen iki kez yazıyor
+    if not any(_sasi_iceren(x) for x in tablo):
+        return sayfa
+    # başlık sayfadan, araç satırları tablodan
+    return [x for x in sayfa if not _sasi_iceren(x)] + ["--- araç tablosu ---"] + tablo
 
 
 # ------------------------------------------------------------------ seçim
