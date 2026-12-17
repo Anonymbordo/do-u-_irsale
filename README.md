@@ -79,11 +79,12 @@ Gerçek irsaliye fotoğrafları toplandıkça `--ek` ile gerçek etiketli satır
 
 **Okuma motoru tamamen yerel çalışır, internet ya da API gerekmez** (`teslim/okuma_motoru.py`):
 1. **Belge düzeltme:** Telefon fotoğrafında kâğıdın köşeleri bulunur, perspektif ve kontrast düzeltilir. A4/A5 oranı kontrol edilir; tablo çerçevesi kâğıt sanılmaz.
-2. **OCR — üç kademeli motor** (`teslim/ocr_motorlari.py`). Bilgisayarda kurulu olan en iyisi otomatik seçilir, uygulamadan da değiştirilebilir. Hepsi yerel çalışır:
-   - **Yerel yapay zeka (görsel dil modeli):** [Ollama](https://ollama.com) üzerinden Qwen2.5-VL. El yazısında en güçlüsü. Kurulum: `ollama pull qwen2.5vl:7b` (ekran kartı yoksa `qwen2.5vl:3b`). Model `localhost:11434`'te çalışır, görüntü bilgisayardan çıkmaz.
-   - **Kendi modelimiz (deneysel):** satırları PP-OCR algılayıcısı bulur, okumayı irsaliyeler için eğittiğimiz tanıyıcı yapar (`teslim/modeller/satir_okuyucu.onnx`, 4,7 MB). Ayrıntı aşağıda, "Kendi OCR modelimiz" başlığında.
-   - **PP-OCRv6 (medium, Türkçe dahil çok dilli):** `pip install rapidocr onnxruntime`. Modeller ilk çalıştırmada bir kez iner, sonra internetsiz çalışır.
-   - **PP-OCRv3 (hafif yedek):** modeller pakette gelir.
+2. **OCR — kademeli motor** (`teslim/ocr_motorlari.py`). Bilgisayarda kurulu olan en iyisi otomatik seçilir, uygulamadan da değiştirilebilir. Hepsi yerel çalışır:
+   - **GLM-OCR (Ollama):** 0,9B parametreli, MIT lisanslı belge OCR modeli. El yazısında açık modellerin en iyilerinden biri. Kurulum: [ollama.com](https://ollama.com), sonra `ollama pull glm-ocr` (~2 GB). Ekran kartı olmadan da çalışır, sadece daha yavaştır. Belge yatay şeritlere bölünerek okutulur, böylece küçük yazı küçülmez.
+   - **PP-OCRv6 small (varsayılan):** Pakette gelir, indirme gerekmez. Örneklerde net belgede 38/38, orta bulanıkta 27/38 okuyor (PP-OCRv3: 38/38 ve 17/38).
+   - **PP-OCRv3 (hafif yedek)** ve **kendi eğittiğimiz model (deneysel)**.
+
+   Ek önlemler: 17 karakter tutmayan şasi okumaları paylı kırpmayla yeniden okunur. Hiç şasi bulunamazsa büyük fotoğraf karolara bölünüp tam çözünürlükte tekrar okunur.
 
    Hangi motor gelirse gelsin, çıkan satırlar aynı şasi düzeltme ve başlık ayıklama katmanından geçer. Motor çökerse bir sonrakine geçilir.
 

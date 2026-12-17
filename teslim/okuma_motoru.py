@@ -84,16 +84,28 @@ def _vin_adaylari(satir: str) -> list[str]:
     tok = [t for t in re.split(r"[\s|;,]+", satir) if t]
     out, i = [], 0
     while i < len(tok):
-        bulundu = False
-        for j in range(min(len(tok), i + 5), i, -1):
-            parca = "".join(tok[i:j])
-            temiz = re.sub(r"[^A-Za-z0-9]", "", parca)
-            if 15 <= len(temiz) <= 19 and sum(c.isdigit() for c in temiz) >= 3 \
-                    and sum(c.isalpha() for c in temiz) >= 3:
-                out.append(" ".join(tok[i:j]))
-                i, bulundu = j, True
+        # sıra no / adet gibi kısa sayılar şasinin başına yapışmasın
+        if re.fullmatch(r"\d{1,2}\.?", tok[i]):
+            i += 1
+            continue
+        # en az parçayla 17'ye en yakın birleşimi seç (sondaki "1 Adet" gibi fazlalıkları alma)
+        secim = None
+        for j in range(i + 1, min(len(tok), i + 5) + 1):
+            # pencerede kendi başına şasi uzunluğunda bir parça varsa onu komşusuyla birleştirme
+            if j > i + 1 and 15 <= len(re.sub(r"[^A-Za-z0-9]", "", tok[j - 1])) <= 19:
                 break
-        if not bulundu:
+            temiz = re.sub(r"[^A-Za-z0-9]", "", "".join(tok[i:j]))
+            if len(temiz) > 19:
+                break
+            if 15 <= len(temiz) and sum(c.isdigit() for c in temiz) >= 3 and sum(c.isalpha() for c in temiz) >= 3:
+                if secim is None or abs(len(temiz) - 17) < secim[1]:
+                    secim = (j, abs(len(temiz) - 17))
+                if len(temiz) >= 17:
+                    break
+        if secim:
+            out.append(" ".join(tok[i:secim[0]]))
+            i = secim[0]
+        else:
             i += 1
     # 2) üretici koduna sabitlenmiş arama (yapışık metin)
     duz = re.sub(r"[^A-Za-z0-9]", "", satir).upper()
@@ -183,6 +195,13 @@ def oku(img: Image.Image, motor: str | None = None) -> OkumaSonucu:
     duz, duzeltildi = belge_duzelt(img)
     satirlar, kullanilan = ocr_motorlari.satirlar(duz, motor)
     sonuc = satirlardan_oku(satirlar)
+    # şasi bulunamadı ve fotoğraf büyükse: küçültmeden, parça parça tekrar oku (küçük el yazısı için)
+    if not sonuc.irsaliye.kalemler and max(duz.size) > 2200 and kullanilan in ("ppocr6", "ppocr3") \
+            and ocr_motorlari.ppocr6_hazir():
+        ikinci = satirlardan_oku(ocr_motorlari.karolu_satirlar(duz))
+        if ikinci.irsaliye.kalemler:
+            sonuc, kullanilan = ikinci, "ppocr6"
+            sonuc.uyarilar.insert(0, "Yazılar küçük olduğu için fotoğraf parça parça, tam çözünürlükte okundu.")
     sonuc.belge_duzeltildi, sonuc.motor = duzeltildi, kullanilan
     return sonuc
 

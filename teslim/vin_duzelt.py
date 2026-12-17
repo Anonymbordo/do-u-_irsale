@@ -167,7 +167,10 @@ def vin_oku(ham: str) -> VinOkuma | None:
         fazla = len(s) - 17
         for sil in itertools.combinations(range(len(s)), fazla):
             t = "".join(ch for i, ch in enumerate(s) if i not in sil)
-            adaylar.append((t, 1.5 * fazla, [f"fazla karakter silindi: {', '.join(s[i] for i in sil)}"]))
+            # yapışan fazlalık genelde baştadır ya da sondadır: uçtan silme daha ucuz
+            ucta = set(sil) == set(range(fazla)) or set(sil) == set(range(len(s) - fazla, len(s)))
+            adaylar.append((t, (1.0 if ucta else 1.5) * fazla,
+                            [f"fazla karakter silindi: {', '.join(s[i] for i in sil)}"]))
     else:                                  # eksik karakter: şablonun sabit Z'lerine ekle
         eksik = 17 - len(s)
         for yer in itertools.combinations(range(len(s) + 1), eksik):

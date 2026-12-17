@@ -1,11 +1,13 @@
 """OCR motorları — hepsi bilgisayarda çalışır, bulut / ücretli API yok.
 
 Kaliteye göre sıra (otomatik seçimde en iyi kurulu olan kullanılır):
-  1. "yapay_zeka": Ollama ile yerel görsel dil modeli (Qwen2.5-VL vb.). El yazısında en iyisi.
-                   Kurulum: https://ollama.com  ->  ollama pull qwen2.5vl:7b   (GPU yoksa: qwen2.5vl:3b)
-  2. "ppocr6":     PaddleOCR PP-OCRv6 (medium, çok dilli, Türkçe dahil). pip install rapidocr onnxruntime
-                   Modeller ilk çalıştırmada bir kez indirilir, sonra internetsiz çalışır.
-  3. "ppocr3":     PP-OCRv3 mobil (pakette gömülü, en hafif). pip install rapidocr-onnxruntime
+  1. "yapay_zeka": Ollama ile yerel OCR modeli. Öncelik GLM-OCR (0.9B, MIT lisanslı; el yazısı testlerinde
+                   açık modellerin en iyilerinden). Kurulum: https://ollama.com -> ollama pull glm-ocr
+  2. "ppocr6":     PaddleOCR PP-OCRv6 small (pakette gelir, indirme yok). Şasi gibi okunup 17 karakter tutmayan
+                   kutular paylı kırpmayla yeniden okunur. Hiç şasi bulunamazsa büyük fotoğraf karolara bölünüp
+                   tam çözünürlükte tekrar okunur.
+  3. "ppocr3":     PP-OCRv3 mobil (en hafif yedek).
+  4. "dogus":      Kendi eğittiğimiz tanıyıcı (deneysel; egitim/).
 
 Her motor aynı şeyi döndürür: yukarıdan aşağı sıralı metin satırları. Şasi düzeltme, sevkiyat
 konsensüsü ve başlık ayıklama motordan bağımsız olarak okuma_motoru.satirlardan_oku'da yapılır.
@@ -24,9 +26,10 @@ import numpy as np
 from PIL import Image
 
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-VLM_TERCIH = ["qwen2.5vl:7b", "qwen2.5vl:3b", "qwen2.5vl", "qwen3-vl", "gemma3:12b", "gemma3:4b",
+# GLM-OCR (0.9B, MIT): el yazısında yerel modellerin en iyilerinden, CPU'da da çalışır -> ollama pull glm-ocr
+VLM_TERCIH = ["glm-ocr", "qwen2.5vl:7b", "qwen2.5vl:3b", "qwen2.5vl", "qwen3-vl", "gemma3:12b", "gemma3:4b",
               "llama3.2-vision", "minicpm-v", "llava"]
-MOTOR_ADLARI = {"yapay_zeka": "Yerel yapay zeka (görsel dil modeli)",
+MOTOR_ADLARI = {"yapay_zeka": "GLM-OCR / yerel yapay zeka (el yazısında en iyi)",
                 "dogus": "Kendi modelimiz (deneysel)",
                 "ppocr6": "PP-OCRv6", "ppocr3": "PP-OCRv3 (hafif)"}
 MODEL_YOLU = Path(__file__).parent / "modeller" / "satir_okuyucu.onnx"
@@ -174,13 +177,23 @@ def _ppocr6():
     from rapidocr import ModelType, OCRVersion, RapidOCR
     return RapidOCR(params={
         "Global.log_level": "error",
-        "Det.ocr_version": OCRVersion.PPOCRV6, "Det.model_type": ModelType.MEDIUM, "Det.lang_type": "tr",
-        "Rec.ocr_version": OCRVersion.PPOCRV6, "Rec.model_type": ModelType.MEDIUM, "Rec.lang_type": "tr",
-        "Global.max_side_len": 2600,
+        # small modeller pakette gelir (indirme yok) ve CPU'da medium'dan ~3 kat hızlıdır
+        "Det.ocr_version": OCRVersion.PPOCRV6, "Det.model_type": ModelType.SMALL,
+        "Rec.ocr_version": OCRVersion.PPOCRV6, "Rec.model_type": ModelType.SMALL,
+        "Global.max_side_len": 2000,
     })
 
 
-PPOCR6_DOSYALAR = ("PP-OCRv6_det_medium.onnx", "PP-OCRv6_rec_medium.onnx")
+@lru_cache(maxsize=1)
+def _ppocr6_tanima():
+    """Sadece tanıma için ayrı örnek: rapidocr use_det=False ayarını örnekte kalıcı tutuyor."""
+    from rapidocr import ModelType, OCRVersion, RapidOCR
+    return RapidOCR(params={"Global.log_level": "error",
+                            "Det.ocr_version": OCRVersion.PPOCRV6, "Det.model_type": ModelType.SMALL,
+                            "Rec.ocr_version": OCRVersion.PPOCRV6, "Rec.model_type": ModelType.SMALL})
+
+
+PPOCR6_DOSYALAR = ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx")
 
 
 def ppocr6_hazir() -> bool:
@@ -196,14 +209,96 @@ def ppocr6_hazir() -> bool:
     return all((klasor / d).exists() for d in PPOCR6_DOSYALAR)
 
 
+def _ppocr6_kutular(arr: np.ndarray) -> list[tuple[float, float, float, float, str]]:
+    """(üst, alt, sol, sağ, metin)"""
+    sonuc = _ppocr6()(arr)
+    kutular = getattr(sonuc, "boxes", None)
+    kutular = [] if kutular is None else kutular
+    out = []
+    for kutu, metin in zip(kutular, getattr(sonuc, "txts", None) or []):
+        xs, ys = [p[0] for p in kutu], [p[1] for p in kutu]
+        metin = _sasi_yeniden_oku(arr, kutu, metin)
+        out.append((min(ys), max(ys), min(xs), max(xs), metin))
+    return out
+
+
+def _sasi_benzeri_bozuk(metin: str) -> bool:
+    """Şasiye benzeyen ama 17 karakter tutmayan parça var mı (tanıyıcı harf yutmuş / eklemiş olabilir)."""
+    import re
+    for t in re.findall(r"[A-Za-z0-9]{6,}", metin):
+        d, h = sum(c.isdigit() for c in t), sum(c.isalpha() for c in t)
+        if len(t) != 17 and len(t) <= 21 and d >= 2 and h >= 2 and re.match(r"[A-Z]{2}", t):
+            return True
+    return False
+
+
+def _sasi_yeniden_oku(arr: np.ndarray, kutu, metin: str) -> str:
+    """Algılayıcının kutusu sıkı olunca PP-OCRv6 tanıyıcısı arka arkaya aynı harflerde (ZZZ, 000) karakter
+    yutabiliyor. Böyle bir okuma çıkarsa kutuyu biraz pay bırakarak kırpıp yeniden oku: önce PP-OCRv6,
+    olmazsa kendi eğittiğimiz model. Şasi uzunluğunu (17) tutturan ilk okumayı al."""
+    import re
+    if not _sasi_benzeri_bozuk(metin):
+        return metin
+    p = np.array(kutu, np.float32)
+    h = float(p[:, 1].max() - p[:, 1].min())
+    x0, y0 = max(0, int(p[:, 0].min() - 0.5 * h)), max(0, int(p[:, 1].min() - 0.3 * h))
+    x1, y1 = int(p[:, 0].max() + 0.5 * h), int(p[:, 1].max() + 0.3 * h)
+    kirp = np.ascontiguousarray(arr[y0:y1, x0:x1])
+    if kirp.size == 0:
+        return metin
+
+    def tutar(t):
+        return any(len(x) == 17 for x in re.findall(r"[A-Za-z0-9]{8,}", t.replace(" ", "")))
+
+    try:
+        r = _ppocr6_tanima()(kirp, use_det=False, use_cls=False, use_rec=True)
+        aday = " ".join(getattr(r, "txts", None) or ())
+        if tutar(aday):
+            return aday
+    except Exception:
+        pass
+    try:
+        import cv2
+        aday = satir_oku([cv2.cvtColor(kirp, cv2.COLOR_RGB2GRAY)])[0][0]
+        if tutar(aday):
+            return aday
+    except Exception:
+        pass
+    return metin
+
+
 def ppocr6_satirlar(img: Image.Image) -> list[str]:
-    sonuc = _ppocr6()(_rgb(img, 2600))
+    return satirlara_grupla([(u, a, s, t) for u, a, s, _, t in _ppocr6_kutular(_rgb(img, 2000))])
+
+
+def karolu_satirlar(img: Image.Image, karo: int = 1600, ust_sinir: int = 4000) -> list[str]:
+    """Büyük fotoğraflarda küçük yazı kaybolmasın: görüntüyü küçültmeden üst üste binen karolara böl,
+    her karoyu ayrı oku, kutuları birleştir. Yavaştır, sadece normal okuma şasi bulamazsa kullanılır."""
+    arr = _rgb(img, ust_sinir)
+    H, W = arr.shape[:2]
+    adim = int(karo * 0.75)
     kutular = []
-    for kutu, metin in zip(getattr(sonuc, "boxes", None) if getattr(sonuc, "boxes", None) is not None else [],
-                           getattr(sonuc, "txts", None) or []):
-        ys = [p[1] for p in kutu]
-        kutular.append((min(ys), max(ys), min(p[0] for p in kutu), metin))
-    return satirlara_grupla(kutular)
+    for y0 in range(0, max(1, H - karo + adim), adim):
+        for x0 in range(0, max(1, W - karo + adim), adim):
+            parca = arr[y0:y0 + karo, x0:x0 + karo]
+            if parca.shape[0] < 32 or parca.shape[1] < 32:
+                continue
+            for u, a, s, sg, t in _ppocr6_kutular(parca):
+                kutular.append((u + y0, a + y0, s + x0, sg + x0, t))
+    # karoların çakıştığı yerde aynı satır iki kez okunur: uzun olanı tut
+    kutular.sort(key=lambda k: -len(k[4]))
+    secilen = []
+    for k in kutular:
+        cakisma = False
+        for e in secilen:
+            dikey = min(k[1], e[1]) - max(k[0], e[0])
+            yatay = min(k[3], e[3]) - max(k[2], e[2])
+            if dikey > 0.5 * min(k[1] - k[0], e[1] - e[0]) and yatay > 0.5 * min(k[3] - k[2], e[3] - e[2]):
+                cakisma = True
+                break
+        if not cakisma:
+            secilen.append(k)
+    return satirlara_grupla([(u, a, s, t) for u, a, s, _, t in secilen])
 
 
 # ------------------------------------------------------------------ 1) Yerel görsel dil modeli (Ollama)
@@ -234,15 +329,53 @@ def vlm_modeli() -> str | None:
     return None
 
 
-def vlm_satirlar(img: Image.Image) -> list[str]:
-    im = img.convert("RGB")
-    im.thumbnail((1600, 1600))
+def _vlm_cagir(im: Image.Image, model: str) -> str:
     buf = io.BytesIO()
     im.save(buf, format="JPEG", quality=92)
+    # GLM-OCR kendi istem biçimini bekler; genel modellere ayrıntılı talimat verilir
+    istem = "Text Recognition:" if model.startswith("glm-ocr") else VLM_ISTEM
     yanit = _ollama_istek("/api/generate", {
-        "model": vlm_modeli(), "prompt": VLM_ISTEM, "images": [base64.b64encode(buf.getvalue()).decode()],
-        "stream": False, "options": {"temperature": 0, "num_ctx": 8192}}, zaman_asimi=300)
-    return [s.strip() for s in yanit.get("response", "").splitlines() if s.strip()]
+        "model": model, "prompt": istem, "images": [base64.b64encode(buf.getvalue()).decode()],
+        "stream": False, "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": 16384}}, zaman_asimi=600)
+    return yanit.get("response", "")
+
+
+def _md_temizle(metin: str) -> list[str]:
+    """Model markdown/HTML tablo döndürebilir: hücreleri boşlukla ayrılmış düz satırlara çevir."""
+    import re
+    metin = re.sub(r"</t[dh]>\s*<t[dh][^>]*>", " ", metin)
+    metin = re.sub(r"<br\s*/?>|</tr>|</p>|</h\d>", "\n", metin)
+    metin = re.sub(r"<[^>]+>", " ", metin)
+    out = []
+    for s in metin.splitlines():
+        s = s.strip().strip("|").replace("|", " ").replace("**", "").replace("#", "").strip()
+        if s and not re.fullmatch(r"[-:\s]+", s):
+            out.append(" ".join(s.split()))
+    return out
+
+
+def vlm_satirlar(img: Image.Image) -> list[str]:
+    """Belgeyi üst üste binen yatay şeritlere bölerek okut: model görüntüyü küçültse bile küçük el yazısı
+    yeterince büyük kalır. Şeritlerin çakıştığı yerde tekrarlanan satırlar atılır."""
+    model = vlm_modeli()
+    im = img.convert("RGB")
+    k = min(1.0, 1800 / im.width)
+    if k < 1:
+        im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+    W, H = im.size
+    serit = max(600, int(W * 0.75))
+    if H <= serit * 1.3:
+        return _md_temizle(_vlm_cagir(im, model))
+    adim = int(serit * 0.8)
+    satirlar: list[str] = []
+    for y0 in range(0, H, adim):
+        parca = im.crop((0, y0, W, min(H, y0 + serit)))
+        for s in _md_temizle(_vlm_cagir(parca, model)):
+            if s not in satirlar[-12:]:      # çakışma bölgesinden gelen tekrar
+                satirlar.append(s)
+        if y0 + serit >= H:
+            break
+    return satirlar
 
 
 # ------------------------------------------------------------------ seçim
