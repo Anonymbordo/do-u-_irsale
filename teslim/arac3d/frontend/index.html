@@ -21,6 +21,11 @@
   #yukleniyor { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
                 color: #33415c; font-size: 14px; }
   #butonlar { position: absolute; bottom: 8px; left: 10px; display: flex; gap: 6px; }
+  @media (max-width: 520px) {
+    .etiket .rozet { font-size: 10px; height: 19px; padding: 0 5px; }
+    #alt { bottom: auto; top: 34px; right: 10px; }
+    #ipucu { font-size: 11px; }
+  }
   #butonlar button { border: 0; background: rgba(255,255,255,.9); border-radius: 8px; padding: 5px 9px; font-size: 12px;
                      color: #0b2545; box-shadow: 0 1px 3px rgba(0,0,0,.2); cursor: pointer; }
 </style>
@@ -81,8 +86,8 @@ const CAPA = {
   "sağ ön jant/lastik": [zU(ARAC.onAksZ), -1, yH(ARAC.tekerMerkezY), "yan"],
   "sağ arka jant/lastik": [zU(ARAC.arkaAksZ), -1, yH(ARAC.tekerMerkezY), "yan"],
   // servis çapaları
-  "motor bölmesi": [0.16, 0.05, 0.60, "ust"], "akü": [0.07, -0.6, 0.60, "ust"],
-  "silecekler": [0.30, 0.35, 0.70, "ust"], "fren hidroliği": [0.22, 0.65, 0.60, "ust"], "egzoz": [0.99, 0.45, 0.10, "arka"],
+  "motor bölmesi": [0.15, 0.05, 0.60, "ust"], "akü": [0.07, 0.62, 0.60, "ust"],
+  "silecekler": [0.31, 0.1, 0.70, "ust"], "fren hidroliği": [0.23, -0.55, 0.60, "ust"], "egzoz": [0.99, 0.45, 0.10, "arka"],
   "iç mekan": [0.50, 0, 0.75, "ic"],
 };
 
@@ -152,8 +157,17 @@ golge.rotation.x = -Math.PI / 2; golge.scale.set(12, 25, 1); golge.position.set(
 const GORUNUM = {
   sol: [55, 12, merkez.z], sag: [-55, 12, merkez.z], on: [8, 14, ARAC.onZ + 48],
   arka: [-8, 14, ARAC.arkaZ - 48], ust: [0.1, 75, merkez.z + 0.1], capraz: [42, 22, ARAC.onZ + 30],
+  yukari: [34, 46, ARAC.onZ + 26],
 };
-function gorunum(ad) { const g = GORUNUM[ad] || GORUNUM.capraz; camera.position.set(...g); controls.update(); }
+let sonGorunum = "capraz", ilkGorunumAyarlandi = false;
+function gorunum(ad) {
+  sonGorunum = ad;
+  const g = new THREE.Vector3(...(GORUNUM[ad] || GORUNUM.capraz));
+  // dar ekranda (telefon dikey) kamerayı geri çek ki araç ve etiketler sığsın
+  const uzaklik = Math.min(2.1, Math.max(1, 1.45 / Math.max(camera.aspect, 0.3)));
+  g.sub(merkez).multiplyScalar(uzaklik).add(merkez);
+  camera.position.copy(g); controls.update();
+}
 gorunum("capraz");
 document.querySelectorAll("#butonlar button").forEach(b => b.onclick = () => gorunum(b.dataset.v));
 
@@ -214,11 +228,17 @@ function temizle() {
 }
 
 function uygula() {
-  const yk = args.yukseklik || 440;
-  kap.style.height = yk + "px";
   const w = kap.clientWidth || 600;
+  // dar ekranda sahneyi kısalt: boş alan kalmasın, araç büyük görünsün
+  const yk = Math.round(Math.min(args.yukseklik || 440, Math.max(300, w * 0.82)));
+  kap.style.height = yk + "px";
+  if (!ilkGorunumAyarlandi && model) { ilkGorunumAyarlandi = true; sonGorunum = args.mod === "servis" ? "yukari" : "capraz"; }
   renderer.setSize(w, yk); etiketR.setSize(w, yk);
+  const eskiAspect = camera.aspect, eskiGorunum = camera.userData.gorunum;
   camera.aspect = w / yk; camera.updateProjectionMatrix();
+  if (Math.abs(eskiAspect - camera.aspect) > 0.05 || eskiGorunum !== sonGorunum) {
+    camera.userData.gorunum = sonGorunum; gorunum(sonGorunum);
+  }
   gonder("streamlit:setFrameHeight", { height: yk });
   document.getElementById("ipucu").textContent = args.tiklanabilir
     ? "Hasarın yerine dokun → panel seçilir" : (args.mod === "servis" ? "Parçalar durumuna göre renklendirildi" : "Döndür: sürükle · Yakınlaş: iki parmak");
@@ -257,8 +277,13 @@ renderer.domElement.addEventListener("pointerup", e => {
 
 // ---------- Döngü ----------
 const saat = new THREE.Clock();
+// Ekranda değilken (gizli sekme, kaydırılmış) çizim yapma: telefonda pil ve işlemci tasarrufu
+let gorunur = true;
+new IntersectionObserver(([g]) => { gorunur = g.isIntersecting && g.intersectionRect.height > 0; })
+  .observe(kap);
 (function dongu() {
   requestAnimationFrame(dongu);
+  if (!gorunur || document.hidden) return;
   const t = saat.getElapsedTime();
   isaretGrubu.children.forEach(o => {
     if (o.userData.nabiz !== undefined) {

@@ -34,14 +34,69 @@ LOGO = KOK / "assets" / "dogus_otomotiv_logo.png"
 ORNEK_IRS = KOK / "demo_data" / "ornek_irsaliye.png"
 ORNEK_JSON = KOK / "demo_data" / "ornek_irsaliye_kalemleri.json"
 
-st.set_page_config(page_title="Araç Teslim Kontrol", page_icon="🚗", layout="centered")
+st.set_page_config(page_title="Araç Kabul · Doğuş", page_icon="🚗", layout="centered",
+                   initial_sidebar_state="collapsed")
 st.markdown("""
 <style>
-  .block-container {padding-top: 1.2rem; max-width: 760px;}
-  .rozet {display:inline-block;padding:2px 10px;border-radius:12px;font-size:0.85rem;font-weight:600}
-  .ok {background:#B7E4C7;color:#1b4332} .uyari {background:#F4D35E;color:#5c4400}
-  .hata {background:#F7A9A8;color:#6a040f} .mor {background:#CDB4DB;color:#3c096c}
-  div[data-testid="stMetricValue"] {font-size: 1.6rem;}
+  @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+  :root { --zemin:#F3F5F8; --panel:#FFFFFF; --cizgi:#D9DFE6; --yazi:#16243A; --soluk:#5B6B80;
+          --lacivert:#0B2545; --dogus:#1E4FA0; --sahne1:#F4F6F9; --sahne2:#DCE2E9; }
+  html, body, [class*="st-"], .stMarkdown, button, input, textarea, select {
+      font-family: 'Manrope', -apple-system, 'Segoe UI', sans-serif !important; }
+  /* Streamlit kabuğunu gizle */
+  header[data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecoration"],
+  #MainMenu, footer, [data-testid="stStatusWidget"] { display:none !important; }
+  .block-container { padding-top: 1rem; padding-bottom: 4rem; max-width: 780px; }
+  h1, h2, h3, h4 { color: var(--yazi); letter-spacing: -0.01em; }
+  h4 { font-size: 1.12rem !important; font-weight: 800 !important; margin-top: .6rem; }
+
+  /* Üst bar */
+  .ust-bar { display:flex; align-items:center; justify-content:space-between; gap:12px;
+             background: var(--panel); border:1px solid var(--cizgi); border-radius:18px;
+             padding: 12px 16px; margin-bottom: 10px; }
+  .ust-bar .baslik { font-weight:800; font-size:1.15rem; color:var(--yazi); line-height:1.1; }
+  .ust-bar .alt { font-size:.8rem; color:var(--soluk); margin-top:2px; }
+  .ust-bar img { height: 26px; }
+  .demo-not { font-size:.75rem; color:var(--soluk); margin: 0 4px 8px; }
+
+  /* Sekmeler: hap şeklinde seçici */
+  div[data-testid="stTabs"] [role="tablist"] { gap:4px; background:#E3E8EE; padding:4px; border-radius:999px;
+      position: sticky; top: 0; z-index: 5; overflow-x:auto; scrollbar-width:none; }
+  div[data-testid="stTabs"] [role="tab"] { border-radius:999px; padding:6px 14px; height:auto; flex:1 0 auto;
+      justify-content:center; color:var(--soluk); font-weight:600; }
+  div[data-testid="stTabs"] [role="tab"] p { font-size:.9rem; }
+  div[data-testid="stTabs"] [role="tab"][aria-selected="true"] { background:var(--lacivert); color:#fff; }
+  div[data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color:#fff; }
+  div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display:none; }
+
+  /* Butonlar */
+  .stButton > button, .stDownloadButton > button { border-radius:999px; font-weight:600; border:1px solid var(--cizgi);
+      background:#fff; color:var(--lacivert); padding: .45rem 1.1rem; }
+  .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
+      background:var(--lacivert); border-color:var(--lacivert); color:#fff; }
+  .stButton > button:focus-visible { outline: 3px solid #9DB7E3; outline-offset: 2px; }
+
+  /* Paneller, girişler */
+  div[data-testid="stVerticalBlockBorderWrapper"] { border-radius:14px !important; border-color:var(--cizgi) !important;
+      background: var(--panel); }
+  div[data-testid="stExpander"] details { border-radius:14px; border-color:var(--cizgi); background:var(--panel); }
+  div[data-baseweb="input"], div[data-baseweb="select"] > div, textarea { border-radius:10px !important; }
+  div[data-testid="stMetric"] { background:var(--panel); border:1px solid var(--cizgi); border-radius:14px;
+      padding:10px 14px; }
+  div[data-testid="stMetricValue"] { font-size: 1.5rem; font-weight:800; color:var(--yazi); }
+  div[data-testid="stMetricLabel"] p { color:var(--soluk); font-weight:600; }
+  div[data-testid="stImage"] img { border-radius: 12px; }
+  div[data-testid="stCameraInput"] video, div[data-testid="stCameraInput"] img { border-radius: 14px; }
+
+  /* Rozetler */
+  .rozet {display:inline-block;padding:3px 11px;border-radius:999px;font-size:.8rem;font-weight:700}
+  .ok {background:#D8F0E1;color:#1b5e38} .uyari {background:#FBEFC4;color:#6b5100}
+  .hata {background:#FBDADC;color:#8a0f1c} .mor {background:#EADFF2;color:#4b1a6e}
+  .durum-satir { display:flex; justify-content:space-between; align-items:center; gap:10px;
+      padding:9px 12px; border:1px solid var(--cizgi); border-radius:12px; background:#fff; margin-bottom:6px; }
+  .durum-satir code { background:transparent; color:var(--yazi); font-weight:600; font-size:.85rem; }
+  .durum-satir small { color:var(--soluk); }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
 </style>""", unsafe_allow_html=True)
 
 
@@ -82,7 +137,8 @@ def kaydet_bir_kez(img: Image.Image, onek: str) -> Path:
     return Path(kayitli[anahtar])
 
 
-RENK_ANAHTAR = {"beyaz": "Saf Beyaz", "siyah": "Derin Siyah", "kırmızı": "Mercan Kırmızı", "mavi": "Resif Mavi",
+RENK_ANAHTAR = {"ascot": "Ascot Gri", "refleks": "Refleks Gümüş", "resif": "Resif Mavi", "mercan": "Mercan Kırmızı",
+                "beyaz": "Saf Beyaz", "siyah": "Derin Siyah", "kırmızı": "Mercan Kırmızı", "mavi": "Resif Mavi",
                 "gümüş": "Refleks Gümüş", "yeşil": "Enerjik Yeşil", "duman": "Duman Gri", "gri": "Ascot Gri"}
 
 
@@ -114,18 +170,23 @@ def foto_al(etiket: str, anahtar: str) -> Image.Image | None:
 
 
 # ---------------- Başlık ----------------
-c1, c2 = st.columns([3, 2])
-with c1:
-    st.markdown("## Araç Teslim Kontrol")
-    st.caption("İrsaliye eşleştirme · Şasi okuma · Hasar tespiti · Tutanak")
-with c2:
-    if LOGO.exists():
-        st.image(str(LOGO), width="stretch")
-st.caption("⚠️ Prototip / demo. Örnek veriler kurgusaldır.")
+def _logo_b64() -> str:
+    import base64
+    return base64.b64encode(LOGO.read_bytes()).decode() if LOGO.exists() else ""
+
+
+st.markdown(f"""
+<div class="ust-bar">
+  <div><div class="baslik">Araç kabul</div>
+       <div class="alt">İrsaliye, hasar ve servis kontrolü tek yerde</div></div>
+  {'<img alt="Doğuş Otomotiv" src="data:image/png;base64,' + _logo_b64() + '"/>' if LOGO.exists() else ''}
+</div>
+<div class="demo-not">Prototip. Örnek irsaliye ve araç verileri kurgusaldır.</div>
+""", unsafe_allow_html=True)
 
 db = depo()
 sid = st.session_state.get("sevkiyat_id")
-sekme1, sekme2, sekme3, sekme4 = st.tabs(["① İrsaliye", "② Araç Kontrol", "③ Özet & Tutanak", "④ Servis & Sağlık"])
+sekme1, sekme2, sekme3, sekme4 = st.tabs(["İrsaliye", "Araç kontrol", "Özet", "Servis"])
 
 # ================= 1) İRSALİYE =================
 with sekme1:
@@ -167,13 +228,13 @@ with sekme1:
             st.session_state["sevkiyat_id"] = db.sevkiyat_olustur(
                 irs.no, irs.plaka, [(k.vin, k.aciklama) for k in irs.kalemler])
             st.session_state["irs_vinler"] = irs.vinler
-            st.success("Sevkiyat oluşturuldu. ② Araç Kontrol sekmesine geç.")
+            st.success("Sevkiyat başladı. Araçları kontrol etmek için Araç kontrol sekmesine geç.")
             st.rerun()
 
 # ================= 2) ARAÇ KONTROL =================
 with sekme2:
     if not sid:
-        st.info("Önce ① sekmesinde bir sevkiyat başlat.")
+        st.info("Henüz sevkiyat yok. İrsaliye sekmesinden irsaliyeyi okutup sevkiyatı başlat.")
     else:
         araclar = db.araclar(sid)
         bekleyen = [a for a in araclar if a["durum"] == "BEKLENIYOR"]
@@ -338,7 +399,7 @@ with sekme2:
 # ================= 3) ÖZET =================
 with sekme3:
     if not sid:
-        st.info("Henüz sevkiyat yok.")
+        st.info("Henüz sevkiyat yok. Özet, araçlar kontrol edildikçe burada oluşur.")
     else:
         araclar = db.araclar(sid)
         sev = db.sevkiyat(sid)
@@ -354,7 +415,9 @@ with sekme3:
         d.metric("İrsaliye dışı", sum(x["durum"] == "IRSALIYE_DISI" for x in araclar))
 
         for x in araclar:
-            st.markdown(f"`{x['vin']}` {x.get('aciklama') or ''} &nbsp; {rozet(x['durum'])}", unsafe_allow_html=True)
+            st.markdown(f"<div class='durum-satir'><div><code>{x['vin']}</code><br/>"
+                        f"<small>{x.get('aciklama') or 'İrsaliyede yok'}</small></div>{rozet(x['durum'])}</div>",
+                        unsafe_allow_html=True)
 
         onayli = [h for h in hasarlar if h["onay"] == "ONAYLANDI"]
         if onayli:
@@ -385,9 +448,10 @@ with sekme3:
 
 # ================= 4) SERVİS & SAĞLIK =================
 with sekme4:
-    st.markdown("#### Servis ölçümleri → araç sağlık raporu")
-    st.caption("Serviste ölçülen değerler girilir; araç üzerinde parça parça durum ve sürüş tavsiyeleri çıkar. "
-               "Eşikler varsayımdır, Doğuş servis verisiyle kalibre edilecek.")
+    sahne = st.container()
+    st.markdown("#### Servis ölçümleri")
+    st.caption("Serviste ölçülen değerleri gir; araç üzerindeki renkler ve aşağıdaki tavsiyeler anında güncellenir. "
+               "Eşikler varsayımdır, servis verisiyle kalibre edilecek.")
     o = ornek_kayit()
     versiyonlar = [f"{v['donanim']} · {v['motor']} · {v['sanziman']}" for v in TAIGO["versiyonlar_tr_aralik_2026"]]
 
@@ -439,10 +503,6 @@ with sekme4:
         sehir_ici_orani=s_sehir, ortalama_yolculuk_km=s_yol)
     rapor = degerlendir(kayit)
 
-    st.divider()
-    c1, c2 = st.columns([1, 3])
-    c1.metric("Sağlık puanı", f"{rapor.puan}/100")
-    c2.markdown(f"**{rapor.ozet}**")
 
     # 3D: tekerlek başına lastik + fren, motor bölmesi, akü, hidrolik, silecek
     sira = {"iyi": 0, "izle": 1, "kritik": 2}
@@ -454,18 +514,23 @@ with sekme4:
         if parcalar:
             en_kotu = max(parcalar, key=lambda p: sira[p.durum]).durum
             isaretler.append({"panel": f"{poz} jant/lastik", "renk": DURUM_RENK[en_kotu],
-                              "etiket": f"{poz.capitalize()} · {s_lastik[poz]:.1f} mm"})
+                              "etiket": f"{poz.capitalize()} {s_lastik[poz]:.1f}"})
     motor = [bil[a] for a in ("Motor yağı", "Arıza kayıtları") if a in bil]
     if motor:
         isaretler.append({"panel": "motor bölmesi", "renk": DURUM_RENK[max(motor, key=lambda p: sira[p.durum]).durum],
-                          "etiket": "Motor · yağ" + (" · arıza" if "Arıza kayıtları" in bil else "")})
+                          "etiket": "Motor"})
     for ad, capa, etiket in (("Akü", "akü", f"Akü %{s_aku}"), ("Fren hidroliği", "fren hidroliği", "Hidrolik"),
                              ("Silecekler", "silecekler", "Silecek")):
         if ad in bil:
             isaretler.append({"panel": capa, "renk": DURUM_RENK[bil[ad].durum], "etiket": etiket})
-    arac_3d(isaretler, mod="servis", renk=s_renk, yukseklik=400, key="3d_servis")
-    st.caption("🟢 iyi · 🟡 takip edilmeli · 🔴 hemen ilgilenilmeli")
+    with sahne:
+        arac_3d(isaretler, mod="servis", renk=s_renk, yukseklik=400, key="3d_servis")
+        c1, c2 = st.columns([1, 2.4])
+        c1.metric("Sağlık puanı", f"{rapor.puan}/100")
+        c2.markdown(f"**{rapor.ozet}**  \n<small>🟢 iyi  🟡 takip edilmeli  🔴 hemen ilgilenilmeli</small>",
+                    unsafe_allow_html=True)
 
+    st.divider()
     st.markdown("#### Parça durumu")
     ikon = {"iyi": "🟢", "izle": "🟡", "kritik": "🔴"}
     for b in sorted(rapor.bilesenler, key=lambda x: -sira[x.durum]):

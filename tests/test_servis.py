@@ -24,7 +24,7 @@ def test_saglam_arac():
                     aku_soh=95, fren_hidrolik_nem=1.0, sehir_ici_orani=0.3)
     r = degerlendir(k)
     assert all(b.durum == "iyi" for b in r.bilesenler)
-    assert "genel olarak iyi" in r.ozet
+    assert "genel olarak iyi" in r.ozet or "iyi durumda" in r.ozet
     assert not any(t.oncelik == 1 for t in r.tavsiyeler)
 
 

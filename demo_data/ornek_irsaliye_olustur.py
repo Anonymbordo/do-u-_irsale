@@ -25,14 +25,14 @@ ALICI = ("Doğuş Oto - Örnek Yetkili Bayi", "Örnek Mah. Örnek Cad. No:1", "Y
 TASIYICI = ("Örnek Lojistik Taşımacılık A.Ş.", "34 ABC 1234", "Ahmet Yılmaz / ***********")
 TESLIM_EDEN = "Mehmet Kaya"
 
-ARACLAR = [  # (ürün kodu, model / renk, VIN)
-    ("GOLF-STY", "VW Golf 1.5 eTSI Style - Beyaz", "WVWZZZCDZTW000101"),
-    ("GOLF-STY", "VW Golf 1.5 eTSI Style - Siyah", "WVWZZZCDZTW000102"),
-    ("PAS-BUS", "VW Passat 1.5 eTSI Business - Gri", "WVWZZZ3HZTE000210"),
-    ("TROC-LFE", "VW T-Roc 1.5 TSI Life - Kırmızı", "WVGZZZA1ZTV000318"),
-    ("OCT-ELG", "Skoda Octavia 1.5 TSI Elite - Gri", "TMBJR7NX4TY000203"),
-    ("A3-SB35", "Audi A3 Sportback 35 TFSI - Mavi", "WAUZZZGY1TA000304"),
-    ("KMQ-PRM", "Skoda Kamiq 1.0 TSI Premium - Beyaz", "TMBGJ7NW8T7000515"),
+ARACLAR = [  # (ürün kodu, model / renk, VIN) — VIN'ler örnek formattadır
+    ("TAI-L95M", "VW Taigo Life 1.0 TSI 95 PS - Saf Beyaz", "WVGZZZCSZTY000101"),
+    ("TAI-L116", "VW Taigo Life 1.0 TSI 116 PS DSG - Ascot Gri", "WVGZZZCSZTY000102"),
+    ("TAI-S116", "VW Taigo Style 1.0 TSI 116 PS DSG - Mercan Kırmızı", "WVGZZZCSZTY000103"),
+    ("TAI-R116", "VW Taigo R-Line 1.0 TSI 116 PS DSG - Derin Siyah", "WVGZZZCSZTY000104"),
+    ("TAI-R150", "VW Taigo R-Line 1.5 TSI 150 PS DSG - Resif Mavi", "WVGZZZCSZTY000105"),
+    ("TROC-STY", "VW T-Roc Style 1.5 eTSI 150 PS DSG - Refleks Gümüş", "WVGZZZD1ZTV000206"),
+    ("TIG-LIFE", "VW Tiguan Life 1.5 eTSI DSG - Duman Gri", "WVGZZZCTZTW000307"),
 ]
 
 MUREKKEP = (18, 38, 110)
@@ -81,7 +81,7 @@ def olustur(cikti: Path = KOK / "demo_data" / "ornek_irsaliye.png") -> Path:
             ((x1 + x2) / 2 - d.textlength(metin, font=font) / 2, y0 + 12), metin, font=font, fill=MUREKKEP)
         orta(kolon[0], kolon[1], str(i + 1), f(18))
         orta(kolon[1], kolon[2], kod, f(14))
-        d.text((kolon[2] + 8, y0 + 3), cins, font=f(14), fill=MUREKKEP)
+        d.text((kolon[2] + 8, y0 + 3), cins, font=f(12), fill=MUREKKEP)
         d.text((kolon[2] + 8, y0 + 22), f"Şasi: {vin}", font=f(15, mono=True), fill=MUREKKEP)
         orta(kolon[3], kolon[4], "1", f(18))
         orta(kolon[4], kolon[5], "Adet", f(18))

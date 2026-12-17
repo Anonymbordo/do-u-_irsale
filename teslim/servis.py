@@ -247,6 +247,8 @@ def degerlendir(k: ServisKaydi) -> SaglikRaporu:
     izle = [x.ad for x in b if x.durum == "izle"]
     if kritik:
         ozet = f"Hemen ilgilenilmesi gerekenler: {', '.join(kritik)}."
+    elif len(izle) >= 3:
+        ozet = f"{len(izle)} parça yakında bakım istiyor: {', '.join(izle)}."
     elif izle:
         ozet = f"Araç genel olarak iyi; takip edilmesi gerekenler: {', '.join(izle)}."
     else:

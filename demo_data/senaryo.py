@@ -29,7 +29,7 @@ db = Depo(db_yol)
 sid = db.sevkiyat_olustur(g["irsaliye_no"], g["tir_plaka"], [(k["vin"], k["aciklama"]) for k in g["kalemler"]])
 
 vinler = [k["vin"] for k in g["kalemler"]]
-gelen = vinler[:5] + ["WVGZZZ5NZTW999999"]  # Kamiq gelmedi, irsaliye dışı bir Tiguan geldi
+gelen = vinler[:5] + ["WVGZZZCSZTY000999"]  # T-Roc ve Tiguan gelmedi, irsaliye dışı bir Taigo geldi
 for v in gelen:
     db.teslim_al(v, sid)
 
@@ -54,7 +54,7 @@ for vin, renk, hlar in hasar_senaryosu:
         db.hasar_onayla(hid, True)
         print(f"  {vin} #{hid}: {det.panel} / {sinif} / {det.boyut} / {det.siddet} -> {det.islem}")
 
-rapor = eslestir(vinler, [v if v != vinler[4] else "TMBJR7NX4TY000208" for v in gelen])
+rapor = eslestir(vinler, [v if v != vinler[4] else "WVGZZZCSZTY000108" for v in gelen])
 print("Eşleşme:", rapor.ozet())
 pdf = olustur(cikti / "ornek_tutanak.pdf", db.sevkiyat(sid), db.araclar(sid), db.hasarlar(), rapor,
               teslim_alan="Demo Kullanıcı", kurum="Doğuş Oto · Araç Kabul",
