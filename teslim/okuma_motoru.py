@@ -208,9 +208,23 @@ def _aciklama(satir: str, parca: str) -> str:
 
 
 def oku(img: Image.Image) -> OkumaSonucu:
-    from .irsaliye import IrsaliyeKalemi
+    """Fotoğraftan: belge düzeltme + yerel OCR + şasi düzeltme."""
     duz, duzeltildi = belge_duzelt(img)
-    satirlar = _satirlar(duz)
+    sonuc = satirlardan_oku(_satirlar(duz))
+    sonuc.belge_duzeltildi = duzeltildi
+    return sonuc
+
+
+def metinden_oku(metin: str) -> OkumaSonucu:
+    """Telefonun metin tanıma özelliğinden (iPhone Canlı Metin, Google Lens) kopyalanan metinden.
+    OCR'ı telefon yapar; şasi düzeltme, sevkiyat konsensüsü ve başlık ayıklama burada yapılır."""
+    satirlar = [s.strip() for s in metin.replace("\r", "\n").splitlines() if s.strip()]
+    return satirlardan_oku(satirlar)
+
+
+def satirlardan_oku(satirlar: list[str]) -> OkumaSonucu:
+    from .irsaliye import IrsaliyeKalemi
+    duzeltildi = False
 
     adaylar: list[tuple[int, str, VinOkuma]] = []
     for i, s in enumerate(satirlar):

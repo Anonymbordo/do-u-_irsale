@@ -33,8 +33,9 @@
 
 **Belge kaynakları (en güvenilirden başlayarak):**
 1. **e-İrsaliye XML / PDF dosyası:** UBL-TR XML veya metin katmanlı PDF okunur. Kesin sonuç verir, OCR gerekmez. Örnekler: `07_e_irsaliye.xml`, `08_e_irsaliye.pdf`.
-2. **Fotoğraf:** Aşağıdaki yerel okuma motoru kullanılır. Birden fazla fotoğraf yüklenebilir, sonuçlar birleştirilir.
-3. **Hızlı giriş:** Aynı tırdaki şasilerin başı ortaktır. Ortak başlangıç bir kez girilir (ya da okunan şasilerden otomatik gelir), sonra her araç için sadece son haneler yazılır: `451 452 453`.
+2. **Telefonun metin tanıması (önerilen):** iPhone Canlı Metin ya da Google Lens ile irsaliyedeki metin kopyalanıp yapıştırılır. Okuma telefonda yapılır ve el yazısını iyi okur. Uygulama şasi hatalarını (O/0, Z/2, S/5, bölünmüş şasi) düzeltir, sevkiyat konsensüsünü uygular, irsaliye no ve plakayı ayıklar (`okuma_motoru.metinden_oku`).
+3. **Fotoğraf:** Aşağıdaki yerel okuma motoru kullanılır. Birden fazla fotoğraf yüklenebilir, sonuçlar birleştirilir.
+4. **Hızlı giriş:** Aynı tırdaki şasilerin başı ortaktır. Ortak başlangıç bir kez girilir (ya da okunan şasilerden otomatik gelir), sonra her araç için sadece son haneler yazılır: `451 452 453`.
 
 **Okuma motoru tamamen yerel çalışır, internet ya da API gerekmez** (`teslim/okuma_motoru.py`):
 1. **Belge düzeltme:** Telefon fotoğrafında kâğıdın köşeleri bulunur, perspektif ve kontrast düzeltilir. A4/A5 oranı kontrol edilir; tablo çerçevesi kâğıt sanılmaz.

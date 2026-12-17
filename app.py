@@ -45,6 +45,8 @@ ORNEK_ADLARI = {"01_matbu_dogus": "Matbu irsaliye (Doğuş formu)", "02_e_irsali
                 "06_bloknot_notu": "Şoförün bloknot notu (el yazısı)",
                 "07_e_irsaliye.xml": "e-İrsaliye XML dosyası (kesin)", "08_e_irsaliye.pdf": "e-İrsaliye PDF (kesin)"}
 DOSYA_SECENEGI = "e-İrsaliye dosyası yükle (XML / PDF)"
+TELEFON_SECENEGI = "📱 Telefonun metin tanımasıyla (önerilen)"
+FOTO_SECENEGI = "Fotoğraf yükle (uygulama okusun)"
 
 st.set_page_config(page_title="Araç Kabul · Doğuş", page_icon="🚗", layout="centered",
                    initial_sidebar_state="collapsed")
@@ -304,8 +306,8 @@ if bolum == "Araç kabul":
         st.markdown("#### İrsaliyeyi okut")
         st.caption("Matbu, e-irsaliye, taşıma listesi ya da el yazısı olabilir. Fotoğrafını çek; okuma bu cihazda, "
                    "internetsiz yapılır.")
-        kaynaklar = ["Kendi fotoğrafım", DOSYA_SECENEGI] + list(ORNEK_ADLARI.values())
-        secim = st.selectbox("Belge", kaynaklar, index=2, label_visibility="collapsed")
+        kaynaklar = [TELEFON_SECENEGI, DOSYA_SECENEGI, FOTO_SECENEGI] + list(ORNEK_ADLARI.values())
+        secim = st.selectbox("Belge", kaynaklar, index=0, label_visibility="collapsed")
         ornek_ad = next((k for k, v in ORNEK_ADLARI.items() if v == secim), None)
         if st.session_state.get("_son_belge") != secim:      # belge değişti: eski okumayı temizle
             st.session_state["_son_belge"] = secim
@@ -313,7 +315,32 @@ if bolum == "Araç kabul":
                 st.session_state.pop(k, None)
 
         resimler, dosya_veri, dosya_tur = [], None, None
-        if ornek_ad and ornek_ad.endswith((".xml", ".pdf")):
+        if secim == TELEFON_SECENEGI:
+            st.markdown(
+                "<div class='durum-satir' style='display:block'>"
+                "<b>iPhone:</b> Kamerayı irsaliyeye tut → sağ alttaki <b>metin simgesine</b> (köşeli çerçeve) dokun → "
+                "<b>Tümünü Seç</b> → <b>Kopyala</b>. Fotoğraflar'daki bir fotoğrafta da metne uzun basıp aynısını "
+                "yapabilirsin.<br/><br/><b>Android:</b> Google Lens → <b>Metin</b> → <b>Tümünü seç</b> → <b>Kopyala</b>."
+                "<br/><br/><small>Okuma telefonun içinde yapılır; el yazısını da iyi okur. Şasi hatalarını "
+                "(O/0, Z/2, S/5) bu uygulama düzeltir.</small></div>", unsafe_allow_html=True)
+            yapistir = st.text_area("Kopyaladığın metni buraya yapıştır", height=150, key="yapistir",
+                                    placeholder="Uzun bas → Yapıştır")
+            if yapistir.strip() and st.button("Metinden araç listesini çıkar", type="primary", width="stretch"):
+                sonuc = okuma_motoru.metinden_oku(yapistir)
+                irs = sonuc.irsaliye
+                st.session_state["vin_guven"] = {v: (o.guven, o.duzeltmeler) for v, o in sonuc.vinler.items()}
+                st.session_state["irs_metin"] = "\n".join(
+                    [f"İrsaliye No: {irs.no or ''}", f"Araç Plakası: {irs.plaka or ''}"]
+                    + [f"{i} {k.aciklama} Şasi: {k.vin}" for i, k in enumerate(irs.kalemler, 1)])
+                st.session_state["okuma_uyarilari"] = (
+                    [f"Telefonun okuduğu metinden {len(irs.kalemler)} araç bulundu. Aşağıdaki listeyi kontrol et."]
+                    if irs.kalemler else [])
+                st.session_state["okuma_uyarilari"] += [u for u in sonuc.uyarilar if not u.startswith("Şasi numarası bulunamadı")]
+                if not irs.kalemler:
+                    st.session_state["okuma_uyarilari"].append(
+                        "Metinde şasi bulunamadı. Tablonun tamamını seçtiğinden emin ol ya da hızlı girişi kullan.")
+                st.rerun()
+        elif ornek_ad and ornek_ad.endswith((".xml", ".pdf")):
             dosya_veri, dosya_tur = (ORNEK_KLASOR / ornek_ad).read_bytes(), ornek_ad.rsplit(".", 1)[1]
         elif ornek_ad:
             resimler = [Image.open(ORNEK_KLASOR / f"{ornek_ad}.png").convert("RGB")]
@@ -322,9 +349,9 @@ if bolum == "Araç kabul":
             d = st.file_uploader("e-İrsaliye", type=["xml", "pdf"], key="irs_edosya")
             if d:
                 dosya_veri, dosya_tur = d.getvalue(), d.name.rsplit(".", 1)[-1].lower()
-        else:
-            st.caption("📸 Araç tablosu ekranı doldursun; net ve gölgesiz olsun. Tablo uzunsa üst ve alt "
-                       "yarısını ayrı çekip birlikte yükle. Ekranda duran irsaliyeyi çekme, dosyasını yükle.")
+        elif secim == FOTO_SECENEGI:
+            st.caption("📸 Uygulamanın kendi okuyucusu matbu belgede iyidir; el yazısı için telefonun metin tanıması "
+                       "daha iyidir. Araç tablosu ekranı doldursun, net ve gölgesiz olsun.")
             dosyalar = st.file_uploader("İrsaliye fotoğrafları", type=["jpg", "jpeg", "png", "webp", "heic"],
                                         accept_multiple_files=True, key="irs_dosyalar",
                                         help="Telefonda dokununca 'Fotoğraf Çek' seçeneği çıkar.")
@@ -371,7 +398,7 @@ if bolum == "Araç kabul":
             st.rerun()
 
         for u in st.session_state.get("okuma_uyarilari", []):
-            (st.success if u.startswith("e-İrsaliye dosyasından") else
+            (st.success if u.startswith(("e-İrsaliye dosyasından", "Telefonun okuduğu")) else
              st.info if u.startswith("Fotoğraftaki") else st.warning)(u)
 
         # ---- Hızlı giriş: sadece son haneler (aynı tırdaki şasilerin başı ortaktır) ----

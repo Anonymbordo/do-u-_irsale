@@ -83,3 +83,24 @@ def test_e_irsaliye_xml_pdf_ve_hizli_giris():
     v, hata = son_hanelerden(on, "613 614, 4X4")
     assert v == [gercek[2], gercek[3]] and hata == ["4X4"]
     assert son_hanelerden("WVGZZZCSZTY", "451")[0] == ["WVGZZZCSZTY000451"]
+
+
+def test_iphone_canli_metin_yapistirma():
+    """Canlı Metin çıktısı: sütun sütun sıralanmış, bölünmüş ve O/0 karışmış şasiler."""
+    from teslim.okuma_motoru import metinden_oku
+    metin = """Sevk İrsaliyesi
+İrsaliye Seri / Sıra No: DO-2026/005102
+sıra no
+1
+2
+3
+Taigo Life 1.0 95 Saf
+WVGZZZCSZTY0OO451
+Taigo Life 1.0 116 DSG Ascot
+WVGZZZCSZTY 000452
+Taigo Style 1.0 116 DSG Mercan
+WVG2ZZCSZTYOOO453
+Araç Plakası: 06 ABC 778"""
+    s = metinden_oku(metin)
+    assert s.irsaliye.vinler == ["WVGZZZCSZTY000451", "WVGZZZCSZTY000452", "WVGZZZCSZTY000453"]
+    assert s.irsaliye.no == "DO-2026/005102" and s.irsaliye.plaka == "06 ABC 778"
