@@ -1,10 +1,6 @@
+# Hafif kurulum: telefonda demo / Streamlit Community Cloud için yeterli
 streamlit>=1.40
 pillow>=10
 reportlab>=4
 numpy
-# OCR (irsaliye + şasi etiketi). İlk çalıştırmada model indirir (~100 MB)
-easyocr
-# Hasar tespiti eğitimi / çıkarımı
-ultralytics
-# Test
-pytest
+anthropic>=0.40      # el yazılı irsaliye okuma (API anahtarı gerekir)

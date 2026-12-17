@@ -47,7 +47,7 @@ def f(boyut, mono=False):
         return ImageFont.load_default()
 
 
-def olustur(cikti: Path = KOK / "demo_data" / "ornek_irsaliye.png") -> Path:
+def olustur(cikti: Path = KOK / "demo_data" / "irsaliyeler" / "01_matbu_dogus.png") -> Path:
     img = Image.open(SABLON).convert("RGB")
     d = ImageDraw.Draw(img)
 

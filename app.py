@@ -6,6 +6,7 @@ Telefonda: aynı Wi-Fi'da  http://<bilgisayar-ip>:8501  (kamera için HTTPS gere
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ from pathlib import Path
 import streamlit as st
 from PIL import Image, ImageOps
 
-from teslim import ocr
+from teslim import ocr, ocr_llm
 from teslim.db import Depo
 from dataclasses import asdict
 
@@ -32,8 +33,11 @@ VERI = KOK / "data"
 FOTO = VERI / "fotolar"
 FOTO.mkdir(parents=True, exist_ok=True)
 LOGO = KOK / "assets" / "dogus_otomotiv_logo.png"
-ORNEK_IRS = KOK / "demo_data" / "ornek_irsaliye.png"
-ORNEK_JSON = KOK / "demo_data" / "ornek_irsaliye_kalemleri.json"
+ORNEK_KLASOR = KOK / "demo_data" / "irsaliyeler"
+ORNEK_ADLARI = {"01_matbu_dogus": "Matbu irsaliye (Doğuş formu)", "02_e_irsaliye": "e-İrsaliye çıktısı",
+                "03_tasima_listesi": "Tır yükleme / teslim listesi", "04_el_yazili_form": "Elle doldurulmuş form",
+                "05_el_yazili_foto": "Elle doldurulmuş form (telefon fotoğrafı)",
+                "06_bloknot_notu": "Şoförün bloknot notu (el yazısı)"}
 
 st.set_page_config(page_title="Araç Kabul · Doğuş", page_icon="🚗", layout="centered",
                    initial_sidebar_state="collapsed")
@@ -221,6 +225,13 @@ st.markdown(f"""
 <div class="demo-not">Prototip. Örnek irsaliye, müşteri ve araç verileri kurgusaldır.</div>
 """, unsafe_allow_html=True)
 
+# API anahtarı: Streamlit Cloud "Secrets" veya ortam değişkeni
+try:
+    if "ANTHROPIC_API_KEY" in st.secrets:
+        os.environ.setdefault("ANTHROPIC_API_KEY", st.secrets["ANTHROPIC_API_KEY"])
+except Exception:
+    pass
+
 db = depo()
 bolum = st.segmented_control("Bölüm", ["Araç kabul", "Satış sonrası"], default="Araç kabul",
                              key="bolum", label_visibility="collapsed", width="stretch") or "Araç kabul"
@@ -286,26 +297,60 @@ if bolum == "Araç kabul":
     # ---------- 1) İRSALİYE ----------
     if adim == 1:
         st.markdown("#### İrsaliyeyi okut")
-        st.caption("İrsaliyenin fotoğrafını çek; gelecek araçların listesi çıkar.")
-        ornek = st.toggle("Örnek irsaliyeyi kullan", value=True)
-        img = Image.open(ORNEK_IRS).convert("RGB") if ornek and ORNEK_IRS.exists() else foto_al("İrsaliye", "irs")
-        if img is not None and "irs_metin" not in st.session_state:
-            if ocr.mevcut_mu():
-                with st.spinner("İrsaliye okunuyor…"):
-                    st.session_state["irs_metin"] = ocr.oku(img)
-            elif ornek and ORNEK_JSON.exists():
-                g = json.loads(ORNEK_JSON.read_text(encoding="utf-8"))
-                st.session_state["irs_metin"] = "\n".join(
-                    [f"İrsaliye Seri / Sıra No: {g['irsaliye_no']}", f"Araç Plakası: {g['tir_plaka']}"]
-                    + [f"{i} {k['urun_kodu']} {k['aciklama']} Şasi: {k['vin']}" for i, k in enumerate(g["kalemler"], 1)])
+        st.caption("Matbu, e-irsaliye, taşıma listesi ya da el yazısı olabilir. Fotoğrafını çek, araç listesi çıksın.")
+        kaynaklar = ["Kendi fotoğrafım"] + list(ORNEK_ADLARI.values())
+        secim = st.selectbox("Belge", kaynaklar, index=1, label_visibility="collapsed")
+        ornek_ad = next((k for k, v in ORNEK_ADLARI.items() if v == secim), None)
+        if st.session_state.get("_son_belge") != secim:      # belge değişti: eski okumayı temizle
+            st.session_state["_son_belge"] = secim
+            st.session_state.pop("irs_metin", None)
+            st.session_state.pop("okuma_uyarilari", None)
+        img = (Image.open(ORNEK_KLASOR / f"{ornek_ad}.png").convert("RGB") if ornek_ad
+               else foto_al("İrsaliye fotoğrafı", "irs"))
         if img is not None:
-            with st.expander("İrsaliye görüntüsü"):
+            with st.expander("Belgeyi göster", expanded=not ornek_ad):
                 st.image(img, width="stretch")
+
+        with st.expander("Yapay zeka okuma ayarı (el yazısı için)"):
+            st.caption("El yazısını klasik OCR okuyamaz; görsel yapay zeka gerekir. Anahtar sadece bu oturumda tutulur.")
+            st.text_input("Anthropic API anahtarı", type="password", key="api_key",
+                          placeholder="sk-ant-…  (ANTHROPIC_API_KEY ortam değişkeni de olur)")
+        api_key = st.session_state.get("api_key") or None
+        yz = ocr_llm.mevcut_mu(api_key)
+        motor = "Yapay zeka (el yazısı dahil)" if yz else "Klasik OCR (matbu)" if ocr.mevcut_mu() else None
+
+        if img is not None and st.button(f"İrsaliyeyi oku · {motor}" if motor else "İrsaliyeyi oku (demo)",
+                                         type="primary", width="stretch"):
+            st.session_state.pop("okuma_uyarilari", None)
+            try:
+                if yz:
+                    with st.spinner("Yapay zeka belgeyi okuyor…"):
+                        sonuc = ocr_llm.oku(img, api_key=api_key)
+                    st.session_state["irs_metin"] = ocr_llm.irsaliye_metni(sonuc.irsaliye)
+                    st.session_state["okuma_uyarilari"] = sonuc.uyarilar
+                elif ocr.mevcut_mu():
+                    with st.spinner("Belge okunuyor…"):
+                        st.session_state["irs_metin"] = ocr.oku(img)
+                elif ornek_ad:
+                    g = json.loads((ORNEK_KLASOR / f"{ornek_ad}.json").read_text(encoding="utf-8"))
+                    st.session_state["irs_metin"] = "\n".join(
+                        [f"İrsaliye No: {g['irsaliye_no']}", f"Araç Plakası: {g['tir_plaka']}"]
+                        + [f"{i} {k['aciklama']} Şasi: {k['vin']}" for i, k in enumerate(g["kalemler"], 1)])
+                    st.session_state["okuma_uyarilari"] = [
+                        "Demo: bu cihazda okuma motoru yok, örnek belgenin doğru içeriği yüklendi. "
+                        "Gerçek okuma için yapay zeka anahtarı gir ya da EasyOCR kur."]
+                else:
+                    st.session_state["okuma_uyarilari"] = [
+                        "Bu cihazda okuma motoru yok. Yapay zeka anahtarı gir ya da metni aşağıya yapıştır."]
+            except Exception as e:  # ağ / anahtar / model hatası
+                st.session_state["okuma_uyarilari"] = [f"Okuma başarısız: {e}. Metni elle düzeltebilirsin."]
+            st.rerun()
+
+        for u in st.session_state.get("okuma_uyarilari", []):
+            st.warning(u)
         metin = st.session_state.get("irs_metin", "")
-        if not metin and img is not None and not ocr.mevcut_mu():
-            st.info("Bu cihazda OCR kurulu değil. İrsaliye metnini aşağıya yapıştırabilirsin.")
-        with st.expander("Okunan metni düzelt", expanded=not metin):
-            st.text_area("Okunan metin", key="irs_metin", height=160, label_visibility="collapsed")
+        with st.expander("Okunan metni kontrol et / düzelt", expanded=bool(metin) and "?" in metin):
+            st.text_area("Okunan metin", key="irs_metin", height=170, label_visibility="collapsed")
         irs = parse(st.session_state.get("irs_metin", ""))
         if irs.kalemler:
             st.markdown(f"<div class='ozet-bant'><div><b>{len(irs.kalemler)}</b><span>araç gelecek</span></div>"

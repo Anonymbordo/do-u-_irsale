@@ -103,14 +103,14 @@ def test_hasar_reddi_durumu_geri_alir(tmp_path: Path):
 
 
 def test_ornek_irsaliye_ocr_benzeri_metin():
-    """demo_data/ornek_irsaliye.png'nin OCR çıktısına benzeyen metin."""
+    """demo_data/irsaliyeler/01_matbu_dogus.png'nin OCR çıktısına benzeyen metin."""
     import json
-    gercek = json.loads((Path(__file__).parent.parent / "demo_data" / "ornek_irsaliye_kalemleri.json")
+    gercek = json.loads((Path(__file__).parent.parent / "demo_data" / "irsaliyeler" / "01_matbu_dogus.json")
                         .read_text(encoding="utf-8"))
     satirlar = ["Sevk İrsaliyesi Doğuş Otomotiv", "Fiili Sevk Tarihi: 15/ 12 / 2026",
                 "İrsaliye Seri / Sıra No: DO-2026 / 004812"]
     for i, k in enumerate(gercek["kalemler"], 1):
-        satirlar.append(f"{i} {k['urun_kodu']} {k['aciklama']} 1 Adet")
+        satirlar.append(f"{i} {k['aciklama']} 1 Adet")
         satirlar.append(f"Şasi: {k['vin']}")
     satirlar += ["Taşıyıcı Firmanın İsmi: Örnek Lojistik Taşımacılık A.Ş.", "Araç Plakası: 34 ABC 1234"]
     irs = parse("\n".join(satirlar))

@@ -1,0 +1,31 @@
+{
+  "tur": "e-irsaliye",
+  "irsaliye_no": "DOT2026000004931",
+  "tir_plaka": "41 TR 2468",
+  "kalemler": [
+    {
+      "vin": "WVGZZZCSZTY000211",
+      "aciklama": "VW Taigo Life 1.0 TSI 95 PS - Saf Beyaz"
+    },
+    {
+      "vin": "WVGZZZCSZTY000212",
+      "aciklama": "VW Taigo Life 1.0 TSI 116 PS DSG - Ascot Gri"
+    },
+    {
+      "vin": "WVGZZZCSZTY000213",
+      "aciklama": "VW Taigo Style 1.0 TSI 116 PS DSG - Mercan Kırmızı"
+    },
+    {
+      "vin": "WVGZZZCSZTY000214",
+      "aciklama": "VW Taigo R-Line 1.0 TSI 116 PS DSG - Derin Siyah"
+    },
+    {
+      "vin": "WVGZZZD1ZTV000215",
+      "aciklama": "VW T-Roc Style 1.5 eTSI 150 PS DSG - Refleks Gümüş"
+    },
+    {
+      "vin": "WVGZZZCTZTW000216",
+      "aciklama": "VW Tiguan Life 1.5 eTSI DSG - Duman Gri"
+    }
+  ]
+}

@@ -20,7 +20,7 @@ from temsili_arac import arac_ciz  # noqa: E402
 from teslim.irsaliye import eslestir  # noqa: E402
 from teslim.tutanak import olustur  # noqa: E402
 
-g = json.loads((KOK / "demo_data" / "ornek_irsaliye_kalemleri.json").read_text(encoding="utf-8"))
+g = json.loads((KOK / "demo_data" / "irsaliyeler" / "01_matbu_dogus.json").read_text(encoding="utf-8"))
 cikti = KOK / "demo_data" / "cikti"
 cikti.mkdir(exist_ok=True)
 db_yol = cikti / "senaryo.db"

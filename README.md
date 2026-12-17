@@ -27,15 +27,30 @@
 - three.js `teslim/arac3d/frontend/vendor` içinde yerel olarak bulunur; internet gerekmez.
 - **Model lisansı:** "2022 Volkswagen Taigo R" – BloxBloger, **CC BY-NC 4.0** (yalnızca ticari olmayan kullanım). Ürünleşirse lisanslı bir model gerekir. Ayrıntı: `teslim/arac3d/frontend/ATTRIBUTION.txt`.
 
+## İrsaliye okuma ve el yazısı
+
+`demo_data/irsaliyeler/` klasöründe doğru cevaplarıyla (JSON) 6 örnek belge var: matbu Doğuş formu, e-İrsaliye, tır yükleme listesi, elle doldurulmuş form, bunun telefon fotoğrafı ve şoförün bloknot notu. Yeniden üretmek için: `python demo_data/irsaliye_ornekleri.py`.
+
+Okuma motoru şu sırayla seçilir:
+1. **Görsel yapay zeka (Claude):** `ANTHROPIC_API_KEY` tanımlıysa kullanılır. El yazısını, eğik fotoğrafı ve farklı formatları okur, yapılandırılmış JSON döner. Okunan her şasi yine VIN kurallarıyla doğrulanır: O→0 ve I→1 düzeltilir, okunamayan karakter `?` ile işaretlenir ve kullanıcıya düzelttirilir.
+2. **EasyOCR:** Cihazda kuruluysa kullanılır. Sadece matbu belgeler için uygundur.
+3. **Demo:** Hiçbiri yoksa örnek belgenin doğru içeriği yüklenir ve bu açıkça belirtilir.
+
+## Telefondan açma
+
+- **Aynı Wi-Fi:** `streamlit run app.py --server.address 0.0.0.0`, ardından telefonda `http://<bilgisayar-IP>:8501`. Kamera HTTPS ister; bu yolla fotoğrafı "Dosya" seçeneğiyle yükle.
+- **İnternetten, HTTPS ile (önerilen):** Streamlit Community Cloud'da repoyu seç, ana dosya `app.py`. `requirements.txt` hafif sürümdür. API anahtarı Settings → Secrets bölümüne `ANTHROPIC_API_KEY = "..."` olarak girilir.
+
 ## Kurulum
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows  (Linux/mac: source .venv/bin/activate)
-pip install -r requirements.txt
+pip install -r requirements.txt          # hafif
+pip install -r requirements-tam.txt      # + EasyOCR, YOLO (büyük)
 ```
 
-Sadece arayüzü denemek istersen `pip install streamlit pillow reportlab numpy` yeterli. OCR kurulu değilse örnek irsaliye simüle edilir, model yoksa hasar elle işaretlenir.
+ OCR kurulu değilse örnek irsaliye simüle edilir, model yoksa hasar elle işaretlenir.
 
 ## Çalıştırma
 

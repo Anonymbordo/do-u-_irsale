@@ -1,0 +1,27 @@
+{
+  "tur": "el_yazisi_bloknot",
+  "irsaliye_no": "DO-2026/005188",
+  "tir_plaka": "41 TR 9033",
+  "kalemler": [
+    {
+      "vin": "WVGZZZCSZTY000571",
+      "aciklama": "VW Taigo Life 1.0 TSI 95 PS - Saf Beyaz"
+    },
+    {
+      "vin": "WVGZZZCSZTY000572",
+      "aciklama": "VW Taigo Life 1.0 TSI 116 PS DSG - Ascot Gri"
+    },
+    {
+      "vin": "WVGZZZCSZTY000573",
+      "aciklama": "VW Taigo Style 1.0 TSI 116 PS DSG - Mercan Kırmızı"
+    },
+    {
+      "vin": "WVGZZZCSZTY000574",
+      "aciklama": "VW Taigo R-Line 1.0 TSI 116 PS DSG - Derin Siyah"
+    },
+    {
+      "vin": "WVGZZZCSZTY000575",
+      "aciklama": "VW Taigo Style 1.5 TSI 150 PS DSG - Refleks Gümüş"
+    }
+  ]
+}
