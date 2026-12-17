@@ -27,6 +27,46 @@
 - three.js `teslim/arac3d/frontend/vendor` içinde yerel olarak bulunur; internet gerekmez.
 - **Model lisansı:** "2022 Volkswagen Taigo R" – BloxBloger, **CC BY-NC 4.0** (yalnızca ticari olmayan kullanım). Ürünleşirse lisanslı bir model gerekir. Ayrıntı: `teslim/arac3d/frontend/ATTRIBUTION.txt`.
 
+## Kendi OCR modelimiz
+
+Hazır OCR'lar satırı buluyor ama el yazısını yanlış okuyordu (V→N, Z→2, S→6, 4→9). Bu yüzden okuma kısmını
+irsaliye içeriği için sıfırdan eğittik (`egitim/`):
+
+- **Veri:** 240.000 sentetik satır (`egitim/sentetik.py`): şasi numaraları (VW grubu şablonu + diğer markalar + rastgele),
+  plakalar, irsaliye numaraları, tarihler, model/donanım/renk açıklamaları ve Türkçe etiketler.
+  37 el yazısı fontu ve 12 matbu font kullanıldı. El yazısı taklidi için her harfin boyu, eğimi, taban çizgisi ve
+  aralığı ayrı ayrı oynatıldı. Üstüne kağıt dokusu, tablo çizgisi, gölge, düşük çözünürlük, bulanıklık ve JPEG bozulması eklendi.
+- **Model:** CRNN (CNN + çift yönlü LSTM + CTC), 1,17M parametre, Türkçe karakter seti (`egitim/model.py`).
+- **Dürüst ölçüm:** Örnek irsaliyelerdeki el yazısı fontları (Caveat, Kalam) eğitimden **çıkarıldı**. Doğrulama ve belge
+  testleri modelin hiç görmediği yazı stilleriyle yapılır.
+- **Çalıştırma:** Model ONNX'e aktarılır, uygulama PyTorch'suz çalışır.
+
+Yeniden eğitmek (ekran kartı varsa otomatik kullanılır):
+
+```bash
+pip install torch onnx fonttools
+python -m egitim.fontlari_indir egitim/fontlar
+python -m egitim.veri_olustur --fontlar egitim/fontlar --cikti veri/egitim --adet 240000
+python -m egitim.veri_olustur --fontlar egitim/fontlar --cikti veri/dogrulama --adet 4000 --sadece caveat,kalam --tohum 999
+python -m egitim.egit --veri veri/egitim --dogrulama veri/dogrulama --adim 7000
+python -m egitim.onnx_aktar egitim/cikti/en_iyi.pt
+python -m egitim.belge_olcum          # belge düzeyinde motor karşılaştırması
+```
+
+**İlk sürümün sonucu (CPU'da 84 dakika, 7.000 adım):** Modelin görmediği el yazısı stillerinde, ağır bozulmalı satırların
+%66'sını harfi harfine doğru okuyor. Belge düzeyinde (38 şasi):
+
+| | Net | Orta bozuk | Kötü |
+|---|---|---|---|
+| PP-OCRv3 | 38/38 | 17/38 (9 yanlış) | 0/38 |
+| Kendi modelimiz | 34/38 | 17/38 (10 yanlış) | 3/38 |
+
+Gövde kısmını (WVGZZZCSZTY) eski motordan belirgin şekilde iyi okuyor. Düşük çözünürlükte seri numarası rakamlarında
+(0↔8, 4↔9) hâlâ hata yapıyor. Bu yüzden şimdilik varsayılan değil. Sonraki adım: ekran kartında daha uzun eğitim ve
+gerçek irsaliye fotoğraflarıyla ince ayar.
+
+Gerçek irsaliye fotoğrafları toplandıkça `--ek` ile gerçek etiketli satırlar eklenip model ince ayarlanabilir.
+
 ## İrsaliye okuma ve el yazısı
 
 `demo_data/irsaliyeler/` klasöründe doğru cevaplarıyla (JSON) 6 örnek belge var: matbu Doğuş formu, e-İrsaliye, tır yükleme listesi, elle doldurulmuş form, bunun telefon fotoğrafı ve şoförün bloknot notu. Yeniden üretmek için: `python demo_data/irsaliye_ornekleri.py`.
@@ -41,6 +81,7 @@
 1. **Belge düzeltme:** Telefon fotoğrafında kâğıdın köşeleri bulunur, perspektif ve kontrast düzeltilir. A4/A5 oranı kontrol edilir; tablo çerçevesi kâğıt sanılmaz.
 2. **OCR — üç kademeli motor** (`teslim/ocr_motorlari.py`). Bilgisayarda kurulu olan en iyisi otomatik seçilir, uygulamadan da değiştirilebilir. Hepsi yerel çalışır:
    - **Yerel yapay zeka (görsel dil modeli):** [Ollama](https://ollama.com) üzerinden Qwen2.5-VL. El yazısında en güçlüsü. Kurulum: `ollama pull qwen2.5vl:7b` (ekran kartı yoksa `qwen2.5vl:3b`). Model `localhost:11434`'te çalışır, görüntü bilgisayardan çıkmaz.
+   - **Kendi modelimiz (deneysel):** satırları PP-OCR algılayıcısı bulur, okumayı irsaliyeler için eğittiğimiz tanıyıcı yapar (`teslim/modeller/satir_okuyucu.onnx`, 4,7 MB). Ayrıntı aşağıda, "Kendi OCR modelimiz" başlığında.
    - **PP-OCRv6 (medium, Türkçe dahil çok dilli):** `pip install rapidocr onnxruntime`. Modeller ilk çalıştırmada bir kez iner, sonra internetsiz çalışır.
    - **PP-OCRv3 (hafif yedek):** modeller pakette gelir.
 

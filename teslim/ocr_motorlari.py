@@ -18,6 +18,7 @@ import json
 import os
 import urllib.request
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -25,8 +26,12 @@ from PIL import Image
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
 VLM_TERCIH = ["qwen2.5vl:7b", "qwen2.5vl:3b", "qwen2.5vl", "qwen3-vl", "gemma3:12b", "gemma3:4b",
               "llama3.2-vision", "minicpm-v", "llava"]
-MOTOR_ADLARI = {"yapay_zeka": "Yerel yapay zeka (görsel dil modeli)", "ppocr6": "PP-OCRv6",
-                "ppocr3": "PP-OCRv3 (hafif)"}
+MOTOR_ADLARI = {"yapay_zeka": "Yerel yapay zeka (görsel dil modeli)",
+                "dogus": "Kendi modelimiz (deneysel)",
+                "ppocr6": "PP-OCRv6", "ppocr3": "PP-OCRv3 (hafif)"}
+MODEL_YOLU = Path(__file__).parent / "modeller" / "satir_okuyucu.onnx"
+SATIR_KARAKTERLER = ("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                     "ÇĞİÖŞÜçğıöşü /-.:,#()&+'")   # egitim/sentetik.py ile aynı olmalı
 
 VLM_ISTEM = """Bu görüntü bir araç sevk irsaliyesi, e-irsaliye, taşıma listesi ya da elle yazılmış bir nottur.
 Görüntüdeki TÜM metni satır satır, olduğu gibi yaz (el yazısı dahil). Tablo satırlarını soldan sağa tek satır yap.
@@ -72,7 +77,98 @@ def ppocr3_satirlar(img: Image.Image) -> list[str]:
                              for k, t, _ in sonuc or []])
 
 
-# ------------------------------------------------------------------ 2) PP-OCRv6
+# ------------------------------------------------------------------ 2) Kendi modelimiz
+# Satırları PP-OCR algılayıcısı bulur; okumayı irsaliye/şasi/plaka için eğittiğimiz tanıyıcı yapar
+# (egitim/ klasörü: sentetik veri + CRNN-CTC). Çalışmak için yalnızca onnxruntime gerekir.
+@lru_cache(maxsize=1)
+def _okuyucu():
+    import onnxruntime as ort
+    if not MODEL_YOLU.exists():
+        raise FileNotFoundError(MODEL_YOLU)
+    so = ort.SessionOptions()
+    so.log_severity_level = 3
+    return ort.InferenceSession(str(MODEL_YOLU), so, providers=["CPUExecutionProvider"])
+
+
+def _kirp(arr: np.ndarray, kutu) -> np.ndarray:
+    """Algılanan dörtgeni düz satır görüntüsüne çevir (PaddleOCR ile aynı mantık), biraz pay bırak."""
+    import cv2
+    p = np.array(kutu, np.float32)
+    w = int(max(np.linalg.norm(p[0] - p[1]), np.linalg.norm(p[2] - p[3])))
+    h = int(max(np.linalg.norm(p[0] - p[3]), np.linalg.norm(p[1] - p[2])))
+    if w < 2 or h < 2:
+        return None
+    # algılayıcı kutusu sıkı olabilir: biraz pay bırak
+    yatay = (p[1] - p[0]) / max(np.linalg.norm(p[1] - p[0]), 1e-6)
+    dikey = (p[3] - p[0]) / max(np.linalg.norm(p[3] - p[0]), 1e-6)
+    px, py = 0.2 * h, 0.1 * h
+    p = np.float32([p[0] - yatay * px - dikey * py, p[1] + yatay * px - dikey * py,
+                    p[2] + yatay * px + dikey * py, p[3] - yatay * px + dikey * py])
+    W2, H2 = int(w + 2 * px), int(h + 2 * py)
+    M = cv2.getPerspectiveTransform(p, np.float32([[0, 0], [W2, 0], [W2, H2], [0, H2]]))
+    k = cv2.warpPerspective(arr, M, (W2, H2), borderMode=cv2.BORDER_REPLICATE, flags=cv2.INTER_CUBIC)
+    if k.shape[0] > k.shape[1] * 1.5:      # dikey yazı: döndür
+        k = np.rot90(k)
+    return k
+
+
+def _normalize(gri: np.ndarray, genislik: int = 512):
+    import cv2
+    h, w = gri.shape
+    yw = max(8, min(genislik, int(round(w * 32 / h))))
+    x = cv2.resize(gri, (yw, 32), interpolation=cv2.INTER_AREA if h > 32 else cv2.INTER_CUBIC).astype(np.float32) / 255
+    return x, yw
+
+
+def satir_oku(gri_kirpintilar: list[np.ndarray]) -> list[tuple[str, float]]:
+    """Gri satır kırpıntılarını oku -> [(metin, güven)]."""
+    oturum = _okuyucu()
+    norm = [_normalize(k) for k in gri_kirpintilar]
+    sonuc: list[tuple[str, float]] = [("", 0.0)] * len(norm)
+    # Model, eğitimde gördüğü gibi en fazla ~40 px dolgu ister: satırları genişlik kovasına göre grupla
+    kova: dict[int, list[int]] = {}
+    for i, (_, yw) in enumerate(norm):
+        kova.setdefault(min(512, int(np.ceil(yw / 32) * 32 + 8)), []).append(i)
+    for W, parti in kova.items():
+        X = np.empty((len(parti), 1, 32, W), np.float32)
+        for j, i in enumerate(parti):
+            x, yw = norm[i]
+            yw = min(yw, W)
+            X[j, 0, :, :yw] = x[:, :yw]
+            X[j, 0, :, yw:] = np.median(x[:, max(0, yw - 3):yw])
+        logit = oturum.run(None, {"x": X})[0]
+        olas = np.exp(logit - logit.max(-1, keepdims=True))
+        olas /= olas.sum(-1, keepdims=True)
+        for j, i in enumerate(parti):
+            en = olas[j].argmax(-1)
+            harfler, guven, onceki = [], [], 0
+            for t, c in enumerate(en):
+                if c != onceki and c != 0:
+                    harfler.append(SATIR_KARAKTERLER[c - 1])
+                    guven.append(olas[j, t, c])
+                onceki = c
+            sonuc[i] = ("".join(harfler), float(np.min(guven)) if guven else 0.0)
+    return sonuc
+
+
+def dogus_satirlar(img: Image.Image) -> list[str]:
+    import cv2
+    arr = _rgb(img)
+    kutular = _ppocr3()(arr, use_cls=False, use_rec=False)[0] or []
+    kutular = [k[0] if len(k) == 3 and np.ndim(k[0]) == 2 else k for k in kutular]
+    gri = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)
+    kirp, gecerli = [], []
+    for k in kutular:
+        c = _kirp(gri, k)
+        if c is not None:
+            kirp.append(c)
+            gecerli.append(k)
+    okunan = satir_oku(kirp) if kirp else []
+    return satirlara_grupla([(min(p[1] for p in k), max(p[1] for p in k), min(p[0] for p in k), t)
+                             for k, (t, g) in zip(gecerli, okunan) if t.strip()])
+
+
+# ------------------------------------------------------------------ 3) PP-OCRv6
 @lru_cache(maxsize=1)
 def _ppocr6():
     from rapidocr import ModelType, OCRVersion, RapidOCR
@@ -148,7 +244,8 @@ def kurulu_motorlar() -> tuple[str, ...]:
     out = []
     if vlm_modeli():
         out.append("yapay_zeka")
-    for ad, f in (("ppocr6", ppocr6_satirlar), ("ppocr3", ppocr3_satirlar)):
+    # Sıra ölçüme göre (egitim/belge_olcum.py): kendi modelimiz şimdilik PP-OCRv3'ü geçemediği için sonra gelir
+    for ad, f in (("ppocr6", ppocr6_satirlar), ("ppocr3", ppocr3_satirlar), ("dogus", dogus_satirlar)):
         try:
             f(_deneme_goruntusu())
             out.append(ad)
@@ -159,12 +256,17 @@ def kurulu_motorlar() -> tuple[str, ...]:
 
 def satirlar(img: Image.Image, motor: str | None = None) -> tuple[list[str], str]:
     """Seçilen (ya da kurulu en iyi) motorla metin satırları. (satırlar, kullanılan motor)"""
-    sira = ([motor] if motor else []) + [m for m in kurulu_motorlar() if m != motor]
+    def sira():
+        if motor:
+            yield motor
+        yield from (m for m in kurulu_motorlar() if m != motor)
     son_hata = None
-    for m in sira:
+    for m in sira():
         try:
             if m == "yapay_zeka":
                 return vlm_satirlar(img), m
+            if m == "dogus":
+                return dogus_satirlar(img), m
             if m == "ppocr6":
                 return ppocr6_satirlar(img), m
             if m == "ppocr3":

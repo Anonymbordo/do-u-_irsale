@@ -7,3 +7,6 @@ __pycache__/
 .pytest_cache/
 cloudflared.exe
 *.exe
+egitim/fontlar/
+egitim/cikti/
+veri/

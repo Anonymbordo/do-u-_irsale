@@ -137,3 +137,33 @@ def test_motor_bozuksa_siradakine_gecer(monkeypatch):
     monkeypatch.setattr(ocr_motorlari, "vlm_satirlar", bozuk)
     monkeypatch.setattr(ocr_motorlari, "ppocr3_satirlar", lambda img: ["deneme"])
     assert ocr_motorlari.satirlar(Image.new("RGB", (10, 10))) == (["deneme"], "ppocr3")
+
+
+def test_kendi_modelimiz_satir_okur():
+    """Eğitilen tanıyıcı (ONNX) sentetik bir şasi satırını okur."""
+    import random
+    from pathlib import Path
+    import numpy as np
+    import pytest
+    from teslim import ocr_motorlari
+    if not ocr_motorlari.MODEL_YOLU.exists():
+        pytest.skip("model dosyası yok")
+    sentetik = pytest.importorskip("egitim.sentetik")
+    fontlar = [
+        sentetik.Font("DejaVuSans", ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"], False)]
+    if not Path(fontlar[0].yollar[0]).exists():
+        pytest.skip("font yok")
+    r = random.Random(3)
+    dogru = 0
+    for _ in range(10):
+        img, lab = sentetik.ornek(r, fontlar, metin=sentetik._sasi(r))
+        okunan, _ = ocr_motorlari.satir_oku([img])[0]
+        dogru += okunan.replace(" ", "") == lab.replace(" ", "")
+    assert dogru >= 7
+
+
+def test_karakter_seti_egitimle_ayni():
+    import pytest
+    from teslim import ocr_motorlari
+    sentetik = pytest.importorskip("egitim.sentetik")
+    assert ocr_motorlari.SATIR_KARAKTERLER == sentetik.KARAKTERLER

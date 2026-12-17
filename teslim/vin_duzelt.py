@@ -29,6 +29,14 @@ HARF_RAKAM = {"O": "0", "D": "0", "Q": "0", "U": "0", "I": "1", "L": "1", "T": "
 _CIFTLER = [("0", "O"), ("0", "D"), ("0", "Q"), ("1", "I"), ("1", "L"), ("1", "7"), ("1", "T"), ("2", "Z"),
             ("5", "S"), ("8", "B"), ("6", "G"), ("4", "A"), ("9", "G"), ("3", "B"), ("V", "N"), ("V", "U"),
             ("V", "Y"), ("W", "N"), ("W", "M"), ("C", "G"), ("C", "L"), ("K", "X"), ("E", "F"), ("P", "R")]
+# kendi OCR modelimizin doğrulama verisinde ölçülen karışıklıkları (egitim/karisiklik.py)
+try:
+    import json as _json
+    from pathlib import Path as _Path
+    _CIFTLER = _CIFTLER + [(a, b) for a, b, _ in _json.loads(
+        (_Path(__file__).parent / "modeller" / "karisiklik.json").read_text(encoding="utf-8"))]
+except (OSError, ValueError):
+    pass
 BENZER = {}
 for a, b in _CIFTLER:
     BENZER.setdefault(a, set()).add(b)
