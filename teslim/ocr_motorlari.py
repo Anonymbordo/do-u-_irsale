@@ -180,6 +180,22 @@ def _ppocr6():
     })
 
 
+PPOCR6_DOSYALAR = ("PP-OCRv6_det_medium.onnx", "PP-OCRv6_rec_medium.onnx")
+
+
+def ppocr6_hazir() -> bool:
+    """PP-OCRv6 modelleri bilgisayarda var mı (indirme yapmadan bakar)."""
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec("rapidocr")
+    except (ImportError, ValueError):
+        return False
+    if not spec or not spec.origin:
+        return False
+    klasor = Path(spec.origin).parent / "models"
+    return all((klasor / d).exists() for d in PPOCR6_DOSYALAR)
+
+
 def ppocr6_satirlar(img: Image.Image) -> list[str]:
     sonuc = _ppocr6()(_rgb(img, 2600))
     kutular = []
@@ -246,6 +262,8 @@ def kurulu_motorlar() -> tuple[str, ...]:
         out.append("yapay_zeka")
     # Sıra ölçüme göre (egitim/belge_olcum.py): kendi modelimiz şimdilik PP-OCRv3'ü geçemediği için sonra gelir
     for ad, f in (("ppocr6", ppocr6_satirlar), ("ppocr3", ppocr3_satirlar), ("dogus", dogus_satirlar)):
+        if ad == "ppocr6" and not ppocr6_hazir():
+            continue   # modeller inmemiş: sayfayı indirmeyle kilitleme (indirmek için: python -m teslim.ocr_motorlari indir)
         try:
             f(_deneme_goruntusu())
             out.append(ad)
@@ -275,3 +293,13 @@ def satirlar(img: Image.Image, motor: str | None = None) -> tuple[list[str], str
             son_hata = e
     raise RuntimeError(f"Kullanılabilir OCR motoru yok ({son_hata}). "
                        "Kurulum: pip install rapidocr onnxruntime")
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["indir"]:
+        print("PP-OCRv6 modelleri indiriliyor (bir kez)...")
+        ppocr6_satirlar(_deneme_goruntusu())
+        print("tamam" if ppocr6_hazir() else "indirilemedi")
+    else:
+        print("kurulu motorlar:", ", ".join(MOTOR_ADLARI[m] for m in kurulu_motorlar()))

@@ -362,7 +362,10 @@ if bolum == "Araç kabul":
                     st.image(r, width="stretch")
 
         from teslim import ocr_motorlari
-        motorlar = ocr_motorlari.kurulu_motorlar() if resimler else ()
+        motorlar = ()
+        if resimler:
+            with st.spinner("Okuma motorları hazırlanıyor..."):
+                motorlar = ocr_motorlari.kurulu_motorlar()
         motor = None
         if len(motorlar) > 1:
             motor = st.radio("Okuma motoru", motorlar, format_func=lambda m: ocr_motorlari.MOTOR_ADLARI[m]
