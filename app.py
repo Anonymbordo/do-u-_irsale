@@ -377,6 +377,8 @@ if bolum == "Araç kabul":
             st.session_state.pop("okuma_uyarilari", None)
             st.session_state.pop("vin_guven", None)
             uyarilar = []
+            from teslim import ocr_motorlari
+            ocr_motorlari.HATALAR.clear()
             try:
                 if dosya_tur == "xml":
                     irs = e_irsaliye.xml_oku(dosya_veri)
@@ -387,7 +389,11 @@ if bolum == "Araç kabul":
                                         "ya da e-İrsaliye XML'ini kullan.")
                 elif okuma_motoru.mevcut_mu():
                     with st.spinner(f"{len(resimler)} fotoğraf okunuyor… (bu cihazda, internetsiz)"):
+                        import time as _t
+                        from teslim import tanilama
+                        _bas = _t.time()
                         sonuc = okuma_motoru.oku_coklu(resimler, motor)
+                        tani_klasor = tanilama.kaydet(resimler, sonuc, motor, _t.time() - _bas)
                     irs = sonuc.irsaliye
                     uyarilar += sonuc.uyarilar
                     st.session_state["vin_guven"] = {v: (o.guven, o.duzeltmeler) for v, o in sonuc.vinler.items()}
@@ -395,7 +401,12 @@ if bolum == "Araç kabul":
                         uyarilar.insert(0, "Fotoğraftaki kâğıt bulundu ve düzeltildi.")
                     if sonuc.motor:
                         uyarilar.insert(0, f"Okuyan: {ocr_motorlari.MOTOR_ADLARI[sonuc.motor]} "
-                                           f"· {len(irs.kalemler)} araç bulundu.")
+                                           f"· {len(irs.kalemler)} araç bulundu"
+                                           f" · {_t.time() - _bas:.0f} sn.")
+                    if ocr_motorlari.HATALAR:
+                        uyarilar.append("Motor hatası: " + ocr_motorlari.HATALAR[-1])
+                    if tani_klasor:
+                        uyarilar.append(f"Tanılama kaydı: {tani_klasor}")
                 else:
                     irs = parse("")
                     uyarilar.append("Okuma motoru kurulu değil (pip install rapidocr-onnxruntime). "
@@ -413,7 +424,7 @@ if bolum == "Araç kabul":
 
         for u in st.session_state.get("okuma_uyarilari", []):
             (st.success if u.startswith(("e-İrsaliye dosyasından", "Telefonun okuduğu")) else
-             st.info if u.startswith(("Fotoğraftaki", "Okuyan:")) else st.warning)(u)
+             st.info if u.startswith(("Fotoğraftaki", "Okuyan:", "Tanılama")) else st.warning)(u)
 
         # ---- Hızlı giriş: sadece son haneler (aynı tırdaki şasilerin başı ortaktır) ----
         if "irs_metin" in st.session_state:

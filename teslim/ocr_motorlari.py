@@ -32,6 +32,7 @@ VLM_TERCIH = ["glm-ocr", "qwen2.5vl:7b", "qwen2.5vl:3b", "qwen2.5vl", "qwen3-vl"
 MOTOR_ADLARI = {"yapay_zeka": "GLM-OCR / yerel yapay zeka (el yazısında en iyi)",
                 "dogus": "Kendi modelimiz (deneysel)",
                 "ppocr6": "PP-OCRv6", "ppocr3": "PP-OCRv3 (hafif)"}
+HATALAR: list[str] = []          # tanılama için: çöken motorlar ve sebepleri
 MODEL_YOLU = Path(__file__).parent / "modeller" / "satir_okuyucu.onnx"
 SATIR_KARAKTERLER = ("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
                      "ÇĞİÖŞÜçğıöşü /-.:,#()&+'")   # egitim/sentetik.py ile aynı olmalı
@@ -424,6 +425,7 @@ def satirlar(img: Image.Image, motor: str | None = None) -> tuple[list[str], str
                 return ppocr3_satirlar(img), m
         except Exception as e:      # motor çalışmazsa bir sonrakine geç
             son_hata = e
+            HATALAR.append(f"{m}: {type(e).__name__}: {e}")
     raise RuntimeError(f"Kullanılabilir OCR motoru yok ({son_hata}). "
                        "Kurulum: pip install rapidocr onnxruntime")
 

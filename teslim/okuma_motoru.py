@@ -27,6 +27,7 @@ class OkumaSonucu:
     uyarilar: list = field(default_factory=list)
     belge_duzeltildi: bool = False
     motor: str | None = None
+    ham_satirlar: list = field(default_factory=list)
 
 
 def mevcut_mu() -> bool:
@@ -195,11 +196,16 @@ def oku(img: Image.Image, motor: str | None = None) -> OkumaSonucu:
     duz, duzeltildi = belge_duzelt(img)
     satirlar, kullanilan = ocr_motorlari.satirlar(duz, motor)
     sonuc = satirlardan_oku(satirlar)
+    sonuc.ham_satirlar = list(satirlar)
     # şasi bulunamadı ve fotoğraf büyükse: küçültmeden, parça parça tekrar oku (küçük el yazısı için)
     if not sonuc.irsaliye.kalemler and max(duz.size) > 2200 and kullanilan in ("ppocr6", "ppocr3") \
             and ocr_motorlari.ppocr6_hazir():
-        ikinci = satirlardan_oku(ocr_motorlari.karolu_satirlar(duz))
-        if ikinci.irsaliye.kalemler:
+        karo_satir = ocr_motorlari.karolu_satirlar(duz)
+        ikinci = satirlardan_oku(karo_satir)
+        ikinci.ham_satirlar = sonuc.ham_satirlar + ["--- karolu tam çözünürlük ---"] + karo_satir
+        if not ikinci.irsaliye.kalemler:
+            sonuc.ham_satirlar = ikinci.ham_satirlar
+        else:
             sonuc, kullanilan = ikinci, "ppocr6"
             sonuc.uyarilar.insert(0, "Yazılar küçük olduğu için fotoğraf parça parça, tam çözünürlükte okundu.")
     sonuc.belge_duzeltildi, sonuc.motor = duzeltildi, kullanilan
@@ -300,4 +306,5 @@ def oku_coklu(resimler: list, motor: str | None = None) -> OkumaSonucu:
     if not kalemler:
         uyarilar.append(YAKIN_CEK)
     return OkumaSonucu(irs, metin, {o.vin: o for o in liste}, list(dict.fromkeys(uyarilar)),
-                       any(s.belge_duzeltildi for s in sonuclar), sonuclar[0].motor)
+                       any(s.belge_duzeltildi for s in sonuclar), sonuclar[0].motor,
+                       [x for s in sonuclar for x in s.ham_satirlar + ["--- sonraki fotoğraf ---"]])
