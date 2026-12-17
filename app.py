@@ -309,18 +309,27 @@ if bolum == "Araç kabul":
             st.session_state["_son_belge"] = secim
             st.session_state.pop("irs_metin", None)
             st.session_state.pop("okuma_uyarilari", None)
-        img = (Image.open(ORNEK_KLASOR / f"{ornek_ad}.png").convert("RGB") if ornek_ad
-               else foto_al("İrsaliye fotoğrafı", "irs"))
-        if img is not None:
-            with st.expander("Belgeyi göster", expanded=not ornek_ad):
-                st.image(img, width="stretch")
+        if ornek_ad:
+            resimler = [Image.open(ORNEK_KLASOR / f"{ornek_ad}.png").convert("RGB")]
+        else:
+            st.caption("📸 İpucu: Araç tablosu ekranı doldursun; net ve gölgesiz olsun. Tablo uzunsa üst ve alt "
+                       "yarısını ayrı çekip birlikte yükle.")
+            dosyalar = st.file_uploader("İrsaliye fotoğrafları", type=["jpg", "jpeg", "png", "webp", "heic"],
+                                        accept_multiple_files=True, key="irs_dosyalar",
+                                        help="Telefonda dokununca 'Fotoğraf Çek' seçeneği çıkar.")
+            resimler = [ImageOps.exif_transpose(Image.open(d)).convert("RGB") for d in dosyalar or []]
+        img = resimler[0] if resimler else None
+        if resimler:
+            with st.expander(f"Belgeyi göster ({len(resimler)} fotoğraf)", expanded=not ornek_ad):
+                for r in resimler:
+                    st.image(r, width="stretch")
 
         motor_var = okuma_motoru.mevcut_mu()
         if img is not None and st.button("İrsaliyeyi oku", type="primary", width="stretch"):
             st.session_state.pop("okuma_uyarilari", None)
             if motor_var:
-                with st.spinner("Belge okunuyor… (bu cihazda, internetsiz)"):
-                    sonuc = okuma_motoru.oku(img)
+                with st.spinner(f"{len(resimler)} fotoğraf okunuyor… (bu cihazda, internetsiz)"):
+                    sonuc = okuma_motoru.oku_coklu(resimler)
                 st.session_state["irs_metin"] = sonuc.metin
                 st.session_state["okuma_uyarilari"] = sonuc.uyarilar
                 st.session_state["vin_guven"] = {v: (o.guven, o.duzeltmeler) for v, o in sonuc.vinler.items()}

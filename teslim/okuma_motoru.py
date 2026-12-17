@@ -107,12 +107,15 @@ def _satirlar(img: Image.Image) -> list[str]:
 
 
 def _vin_adaylari(satir: str) -> list[str]:
-    """Satırdaki 15-19 karakterlik şasi benzeri parçalar (boşlukla bölünmüş olabilir)."""
+    """Satırdaki şasi benzeri parçalar. İki yöntem birlikte:
+    1) boşlukla bölünmüş 15-19 karakterlik parçalar,
+    2) üretici kodu (WVG, TMB ...) nerede başlıyorsa oradan 15-19 karakter — şasi başka yazıya
+       yapışık okunduğunda ya da hücredeki iki satır tek satır okunduğunda da bulur."""
     tok = [t for t in re.split(r"[\s|;,]+", satir) if t]
     out, i = [], 0
     while i < len(tok):
         bulundu = False
-        for j in range(min(len(tok), i + 4), i, -1):
+        for j in range(min(len(tok), i + 5), i, -1):
             parca = "".join(tok[i:j])
             temiz = re.sub(r"[^A-Za-z0-9]", "", parca)
             if 15 <= len(temiz) <= 19 and sum(c.isdigit() for c in temiz) >= 3 \
@@ -122,7 +125,41 @@ def _vin_adaylari(satir: str) -> list[str]:
                 break
         if not bulundu:
             i += 1
+    # 2) üretici koduna sabitlenmiş arama (yapışık metin)
+    duz = re.sub(r"[^A-Za-z0-9]", "", satir).upper()
+    alinan = set(re.sub(r"[^A-Za-z0-9]", "", o).upper() for o in out)
+    k = 0
+    while k <= len(duz) - 15:
+        if _wmi_benzer(duz[k:k + 3]):
+            en_iyi = None
+            for uzunluk in (17, 16, 18, 15, 19):
+                parca = duz[k:k + uzunluk]
+                if len(parca) < 15:
+                    continue
+                o = vin_oku(parca)
+                if o and (en_iyi is None or (o.guven, len(o.duzeltmeler)) < (en_iyi[1].guven, len(en_iyi[1].duzeltmeler))
+                          and _guven_sira(o.guven) <= _guven_sira(en_iyi[1].guven)):
+                    en_iyi = (parca, o)
+            if en_iyi and not any(en_iyi[0] in a or a in en_iyi[0] for a in alinan):
+                out.append(en_iyi[0])
+                alinan.add(en_iyi[0])
+                k += len(en_iyi[0])
+                continue
+        k += 1
     return out
+
+
+def _guven_sira(g: str) -> int:
+    return {"yüksek": 0, "orta": 1, "düşük": 2}[g]
+
+
+def _wmi_benzer(uc: str) -> bool:
+    from .vin_duzelt import BENZER, BILINEN_WMI
+    for w in BILINEN_WMI:
+        fark = [(a, b) for a, b in zip(uc, w) if a != b]
+        if not fark or (len(fark) == 1 and fark[0][1] in BENZER.get(fark[0][0], ())):
+            return True
+    return False
 
 
 # ------------------------------------------------------------------ 5) plaka / irsaliye no
@@ -138,10 +175,16 @@ def _plaka_duzelt(satir: str) -> str:
     return re.sub(r"(?<!\d)(\d{2})\s?([A-Z012568]{1,3})\s?(\d{2,4})(?!\d)", f, satir.upper())
 
 
+_RAKAM = {"O": "0", "D": "0", "Q": "0", "I": "1", "L": "1", "Z": "2", "S": "5", "B": "8", "G": "6", "T": "7"}
+
+
 def _irsaliye_no_duzelt(satir: str) -> str:
-    # "D0-2026/005102" -> "DO-2026/005102": tireden önceki ön ekte rakam->harf
-    return re.sub(r"\b([A-Z][A-Z0-9]{0,3})(?=-\d)", lambda m: m.group(1)[0] + "".join(
-        _PLAKA_HARF.get(c, c) for c in m.group(1)[1:]), satir)
+    """'D0-20ZS/0O5102' -> 'DO-2025/005102': tireden önceki ön ek harf, sonrası rakam olmalı."""
+    def f(m):
+        on = m.group(1)[0] + "".join(_PLAKA_HARF.get(c, c) for c in m.group(1)[1:])
+        sayi = "".join(_RAKAM.get(c, c) for c in m.group(2))
+        return f"{on}-{sayi}"
+    return re.sub(r"\b([A-Z][A-Z0-9]{0,3})-([0-9OQDILZSBGT][0-9OQDILZSBGT /]{3,}[0-9OQDILZSBGT])", f, satir)
 
 
 def _anahtar(satir: str) -> str:
@@ -149,7 +192,23 @@ def _anahtar(satir: str) -> str:
 
 
 # ------------------------------------------------------------------ ana fonksiyon
+def _aciklama(satir: str, parca: str) -> str:
+    """Satırdan şasiye ait parçaları atıp kalan açıklamayı döndür."""
+    from .irsaliye import _temizle
+    vin_harfleri = re.sub(r"[^A-Za-z0-9]", "", parca).upper()
+    kalan = []
+    for t in satir.split():
+        tt = re.sub(r"[^A-Za-z0-9]", "", t).upper()
+        if tt and tt in vin_harfleri:
+            continue
+        if tt and len(tt) > 6 and vin_harfleri[:6] in tt:     # şasi yapışık: baştaki kısmı al
+            t = t[:t.upper().find(vin_harfleri[:3])]
+        kalan.append(t)
+    return _temizle(" ".join(kalan))
+
+
 def oku(img: Image.Image) -> OkumaSonucu:
+    from .irsaliye import IrsaliyeKalemi
     duz, duzeltildi = belge_duzelt(img)
     satirlar = _satirlar(duz)
 
@@ -161,28 +220,79 @@ def oku(img: Image.Image) -> OkumaSonucu:
                 adaylar.append((i, parca, o))
     okumalar = sevkiyat_konsensusu([o for _, _, o in adaylar])
 
-    yeni = list(satirlar)
+    # kalemler doğrudan düzeltilmiş okumalardan (satıra geri yazmaya güvenmeden)
+    kalemler, gorulen, vin_satirlari = [], set(), set()
     for (i, parca, _), o in zip(adaylar, okumalar):
-        yeni[i] = yeni[i].replace(parca, f" Şasi: {o.vin} ")
-    for i, s in enumerate(yeni):
+        vin_satirlari.add(i)
+        if o.vin in gorulen:
+            continue
+        gorulen.add(o.vin)
+        acik = _aciklama(satirlar[i], parca)
+        if len(acik) < 4 and i > 0 and (i - 1) not in vin_satirlari:
+            acik = _aciklama(satirlar[i - 1], "")
+        kalemler.append(IrsaliyeKalemi(o.vin, acik))
+
+    # başlık bilgileri: şasi içermeyen satırlardan, OCR karışıklıkları düzeltilerek
+    baslik = []
+    for i, s in enumerate(satirlar):
+        if i in vin_satirlari:
+            continue
         a = _anahtar(s)
         if any(k in a for k in ("plaka", "cekici", "arac")):
-            yeni[i] = _plaka_duzelt(yeni[i])
+            s = _plaka_duzelt(s)
         if any(k in a for k in ("irsal", "srano", "sirano", "seferno")):
-            yeni[i] = _irsaliye_no_duzelt(yeni[i].upper())
-    metin = "\n".join(yeni)
-    irs = parse(metin)
+            s = _irsaliye_no_duzelt(s.upper())
+        baslik.append(s)
+    bas = parse("\n".join(baslik))
+    irs = Irsaliye(bas.no, bas.plaka, kalemler)
     vinler = {o.vin: o for o in okumalar}
-    # parse() serbest metinden de VIN çıkarabilir; sadece düzeltici katmandan geçenleri kabul et
-    irs.kalemler = [k for k in irs.kalemler if k.vin in vinler]
+
+    metin = "\n".join([f"İrsaliye No: {irs.no or ''}", f"Araç Plakası: {irs.plaka or ''}"]
+                      + [f"{i} {k.aciklama} Şasi: {k.vin}" for i, k in enumerate(irs.kalemler, 1)])
     uyarilar = []
     for o in okumalar:
         if o.guven != "yüksek":
             uyarilar.append(f"…{o.vin[-6:]}: okuma {o.guven} güvenli ({'; '.join(o.duzeltmeler[:3])}). "
                             "Kontrolde araç üzerindeki şasiyle teyit et.")
-    # kullanıcıya düzenlenebilir, temiz metin ver (OCR çöpü parse'a tekrar girmesin)
-    metin = "\n".join([f"İrsaliye No: {irs.no or ''}", f"Araç Plakası: {irs.plaka or ''}"]
-                      + [f"{i} {k.aciklama} Şasi: {k.vin}" for i, k in enumerate(irs.kalemler, 1)])
     if not irs.kalemler:
-        uyarilar.append("Belgede şasi numarası bulunamadı. Fotoğrafı daha yakından ve düz çek ya da metni elle gir.")
+        uyarilar.append(YAKIN_CEK)
     return OkumaSonucu(irs, metin, vinler, uyarilar, duzeltildi)
+
+
+YAKIN_CEK = ("Şasi numarası bulunamadı; fotoğrafta çok küçük ya da bulanık olabilir. Araç tablosunu ekranı "
+             "dolduracak şekilde yakından, net ve gölgesiz çek. Tablo uzunsa üst ve alt yarısını ayrı ayrı çekip "
+             "birlikte yükleyebilirsin.")
+
+
+def oku_coklu(resimler: list) -> OkumaSonucu:
+    """Aynı irsaliyenin birden fazla fotoğrafı (ör. tablonun üst ve alt yarısı): sonuçları birleştir."""
+    sonuclar = [oku(r) for r in resimler]
+    if len(sonuclar) == 1:
+        return sonuclar[0]
+    okumalar, aciklama = {}, {}
+    for s in sonuclar:
+        for k in s.irsaliye.kalemler:
+            o = s.vinler.get(k.vin)
+            onceki = okumalar.get(k.vin)
+            if onceki is None or (o and {"yüksek": 0, "orta": 1, "düşük": 2}[o.guven]
+                                  < {"yüksek": 0, "orta": 1, "düşük": 2}[onceki.guven]):
+                okumalar[k.vin] = o
+            if len(k.aciklama) > len(aciklama.get(k.vin, "")):
+                aciklama[k.vin] = k.aciklama
+    liste = sevkiyat_konsensusu([o for o in okumalar.values() if o])
+    from .irsaliye import IrsaliyeKalemi
+    gorulen, kalemler = set(), []
+    for o in liste:
+        if o.vin not in gorulen:
+            gorulen.add(o.vin)
+            kalemler.append(IrsaliyeKalemi(o.vin, aciklama.get(o.vin, "")))
+    no = next((s.irsaliye.no for s in sonuclar if s.irsaliye.no), None)
+    plaka = next((s.irsaliye.plaka for s in sonuclar if s.irsaliye.plaka), None)
+    irs = Irsaliye(no, plaka, kalemler)
+    metin = "\n".join([f"İrsaliye No: {no or ''}", f"Araç Plakası: {plaka or ''}"]
+                      + [f"{i} {k.aciklama} Şasi: {k.vin}" for i, k in enumerate(kalemler, 1)])
+    uyarilar = [u for s in sonuclar for u in s.uyarilar if u != YAKIN_CEK]
+    if not kalemler:
+        uyarilar.append(YAKIN_CEK)
+    return OkumaSonucu(irs, metin, {o.vin: o for o in liste}, list(dict.fromkeys(uyarilar)),
+                       any(s.belge_duzeltildi for s in sonuclar))

@@ -58,3 +58,14 @@ def test_ornek_irsaliyelerin_tamami():
         dogru += sum(v in s.irsaliye.vinler for v in gercek)
         assert not [v for v in s.irsaliye.vinler if v not in gercek], png.name   # uydurma VIN yok
     assert dogru == toplam
+
+
+def test_coklu_fotograf_birlestirme():
+    from PIL import Image
+    from teslim import okuma_motoru
+    im = Image.open(ORNEK / "03_tasima_listesi.png")
+    w, h = im.size
+    ust, alt = im.crop((0, 0, w, int(h * 0.55))), im.crop((0, int(h * 0.45), w, h))   # örtüşen iki yarı
+    s = okuma_motoru.oku_coklu([ust, alt])
+    g = json.loads((ORNEK / "03_tasima_listesi.json").read_text(encoding="utf-8"))
+    assert sorted(s.irsaliye.vinler) == sorted(k["vin"] for k in g["kalemler"])      # tekrar yok, eksik yok
